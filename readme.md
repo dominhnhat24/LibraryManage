@@ -55,7 +55,7 @@ docker build -t harveybook .
 docker run --rm -p 10000:10000 --env-file .env -e PORT=10000 harveybook
 ```
 
-Khi tạo Render Web Service, chọn triển khai bằng Docker từ repository này và đặt Health Check Path là `/health`. Khai báo các biến môi trường production trên Render: `MONGODB_URI`, `JWT_SECRET`, `RATE_LIMIT_REDIS_URL` (hoặc `REDIS_URL`), `TRUST_PROXY=1`, cùng các biến email/Supabase nếu ứng dụng đang dùng. Render cấp URL HTTPS `onrender.com`; có thể thêm domain riêng sau khi service đã chạy rồi mới khai báo URL webhook SePay.
+Khi tạo Render Web Service, chọn triển khai bằng Docker từ repository này và đặt Health Check Path là `/health`. Khai báo các biến môi trường production trên Render: `MONGODB_URI`, `JWT_SECRET`, `RATE_LIMIT_REDIS_URL` (hoặc `REDIS_URL`), `TRUST_PROXY=1`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD` và các biến Supabase nếu ứng dụng đang dùng. SMTP là bắt buộc để gửi OTP đăng ký và đổi mật khẩu; nếu thiếu, API từ chối đăng ký. `MAIL_FROM` có thể dùng cùng giá trị với `MAIL_USER`. Render cấp URL HTTPS `onrender.com`; có thể thêm domain riêng sau khi service đã chạy rồi mới khai báo URL webhook SePay.
 
 Lưu ý: sách và ảnh đại diện hiện lưu trong `BOOK_STORAGE_DIR` và `AVATAR_STORAGE_DIR` trên filesystem. Filesystem container không phải kho lưu trữ bền vững; trước khi nhận upload trên production, cần gắn persistent disk vào Render và đặt cả hai biến này vào thư mục được mount (ví dụ `/var/data/private-books` và `/var/data/private-avatars`), hoặc chuyển các file đó sang object storage. MongoDB và Redis cần là dịch vụ ngoài container để dữ liệu/rate limit tồn tại khi deploy lại.
 
@@ -147,7 +147,7 @@ Ads API quyết định `showAd: true` ở mỗi lượt đọc chương thứ b
 
 Để gửi OTP đăng ký và email report, cấu hình trong `.env` ở thư mục gốc dự án. Tên khuyến nghị là `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, `MAIL_PASSWORD`; `MAIL_FROM` có thể bỏ trống để dùng `MAIL_USER`. Các tên cũ `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` và `SMTP_FROM` cũng được hỗ trợ. Với Gmail, dùng `smtp.gmail.com`, cổng `587`, tài khoản Gmail và **Google App Password** (không dùng mật khẩu đăng nhập Gmail); bật xác minh 2 bước để tạo App Password. `ADMIN_EMAIL` là địa chỉ nhận report. Khởi động lại backend sau khi sửa `.env`. Đăng ký tạo tài khoản chờ xác minh; client xác minh mã 6 chữ số trong 5 phút qua `POST /auth/verify-email`, có thể yêu cầu gửi lại qua `POST /auth/resend-verification`. Tài khoản mới chỉ được đăng nhập sau khi xác minh; cấu hình SMTP thiếu/sai khiến đăng ký trả lỗi rõ ràng.
 
-Đặt `BANK_NAME`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME` sau khi xác nhận tài khoản nhận tiền chính thức. API trả các thông tin này cùng mã nội dung chuyển khoản riêng cho từng yêu cầu; đối soát hiện tại là thủ công.
+Đặt `BANK_NAME`, `BANK_QR_CODE`, `BANK_ACCOUNT`, `BANK_ACCOUNT_NAME` sau khi xác nhận tài khoản nhận tiền chính thức. `BANK_QR_CODE` nên là mã/tên ngân hàng được VietQR hỗ trợ (ví dụ `VCB`, `MB`, `TCB`); API dùng số tiền chính xác và mã nội dung riêng của yêu cầu để tạo QR chuyển khoản. SePay webhook cần được cấu hình với URL `/api/v1/webhooks/sepay` và cùng `SEPAY_WEBHOOK_API_KEY` để tự đối soát; nếu chưa cấu hình webhook, quản trị viên vẫn cần duyệt giao dịch thủ công.
 
 ## Cấu trúc backend
 

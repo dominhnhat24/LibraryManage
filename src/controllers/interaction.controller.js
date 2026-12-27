@@ -31,13 +31,14 @@ export const listAdminComments = asyncHandler(async (req, res) => {
 // Khai báo listComments nhận giá trị từ asyncHandler(async (req, res) => { const result = await. const giữ biến không gán lại; let cho phép cập nhật.
 export const listComments = asyncHandler(async (req, res) => {
     // Khai báo result nhận giá trị từ await commentService.getAllComments(req.params.bookId, . const giữ biến không gán lại; let cho phép cập nhật.
-    const result = await commentService.getAllComments(req.params.bookId, { ...req.query });
+    const result = await commentService.getAllComments(req.params.bookId, { ...req.query }, req.authUser?._id);
     // return kết thúc hàm và trả res.json({ status: 'success', data: mapDtoList(result.comments, toCommentDt về nơi gọi.
     return res.json({
         // Trường status lưu 'success' làm giá trị trong object.
         status: 'success',
         // Trường data lưu mapDtoList(result.comments, toCommentDto) làm giá trị trong object.
         data: mapDtoList(result.comments, toCommentDto),
+        my_comment: toCommentDto(result.myComment),
         // Trường pagination lưu result.pagination làm giá trị trong object.
         pagination: result.pagination
     });

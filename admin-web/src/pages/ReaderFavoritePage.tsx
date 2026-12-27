@@ -8,7 +8,7 @@ import { Bookmark as BookmarkIcon, Search, Trash2 } from 'lucide-react';
 // Import { Link } từ react-router-dom để dùng trong giao diện.
 import { Link } from 'react-router-dom';
 // Import { deleteReaderBookmark, errorMessage, fetchReaderBookmarks } từ ../api/client để dùng trong giao diện.
-import { deleteReaderBookmark, errorMessage, fetchReaderBookmarks } from '../api/client';
+import { deleteReaderBookmark, errorMessage, fetchAllReaderBookmarks } from '../api/client';
 // Import type { Bookmark } từ ../types để dùng trong giao diện.
 import type { Bookmark } from '../types';
 // Import { ReaderShell } từ ../components/ReaderShell để dùng trong giao diện.
@@ -55,7 +55,7 @@ export function ReaderFavoritesPage() {
     // Biến active nhận giá trị từ true. const không gán lại; let có thể cập nhật.
     let active = true;
     // Gọi/thực thi fetchReaderBookmarks với đối số để cập nhật logic/giao diện: fetchReaderBookmarks(1, 50).then((result) => { if (active) setItems(result.bookm
-    fetchReaderBookmarks(1, 50).then((result) => { if (active) setItems(result.bookmarks); }).catch((err) => { if (active) setError(errorMessage(err)); }).finally(() => { if (active) setLoading(false); });
+    fetchAllReaderBookmarks().then((result) => { if (active) setItems(result); }).catch((err) => { if (active) setError(errorMessage(err)); }).finally(() => { if (active) setLoading(false); });
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: () => { active = false; }.
     return () => { active = false; };
   }, []);

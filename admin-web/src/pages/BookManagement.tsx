@@ -298,11 +298,16 @@ async function handleImportExcel(e: React.ChangeEvent<HTMLInputElement>) {
     const result = response.data;
     // Gọi/thực thi setNotice với đối số để cập nhật logic/giao diện: setNotice(result.message || 'Đã nhập dữ liệu sách thành công.')
     setNotice(result.message || 'Đã nhập dữ liệu sách thành công.');
+    if (Array.isArray(result.errors) && result.errors.length) {
+      setError(result.errors.map((row: { row?: number; message?: string }) => `Dòng ${row.row ?? '?'}: ${row.message ?? 'Không hợp lệ'}`).join('\n'));
+    }
     // await chờ tác vụ bất đồng bộ hoàn tất rồi mới cập nhật giao diện/trạng thái: await loadBooks()
     await loadBooks();
   } catch (err) {
     // Gọi/thực thi setError với đối số để cập nhật logic/giao diện: setError(errorMessage(err))
-    setError(errorMessage(err));
+    const responseErrors = (err as { response?: { data?: { errors?: Array<{ row?: number; message?: string }> } } })
+      .response?.data?.errors;
+    setError([errorMessage(err), ...(responseErrors || []).map((row) => `Dòng ${row.row ?? '?'}: ${row.message ?? 'Không hợp lệ'}`)].join('\n'));
   } finally {
     // Gọi/thực thi setLoading với đối số để cập nhật logic/giao diện: setLoading(false)
     setLoading(false);
@@ -608,6 +613,7 @@ async function handleImportExcel(e: React.ChangeEvent<HTMLInputElement>) {
                   />
                   {uploadFile && <span className="mt-1.5 block text-xs text-[#24795C]">Đã chọn: {uploadFile.name}</span>}
                   <span className="mt-1.5 block text-[11px] font-normal text-slate-500">Tối đa 100 MiB. Backend sẽ kiểm tra định dạng, MIME và chữ ký file.</span>
+                  <span className="mt-1 block text-[11px] font-normal text-slate-500">PDF, âm thanh và video đọc/phát trực tiếp trên web. EPUB có thể tải xuống; trình đọc EPUB trực tiếp chưa được tích hợp.</span>
                 </label>
                 {uploadProgress > 0 && <div aria-live="polite"><div className="flex justify-between text-xs text-slate-600"><span>Đang tải lên</span><span>{uploadProgress}%</span></div><div className="mt-1 h-2 bg-[#DDE9E6]"><div className="h-full bg-[#24795C] transition-[width]" style={{ width: `${uploadProgress}%` }} /></div></div>}
                 {error && <p className="border-l-2 border-rose-500 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{error}</p>}

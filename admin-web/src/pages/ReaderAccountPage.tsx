@@ -14,7 +14,7 @@ import { ReaderShell } from '../components/ReaderShell';
 // Import { createReaderSubscription, deleteReaderBookmark, deleteReadingProgress, errorMe từ ../api/client để dùng trong giao diện.
 import {
   createReaderSubscription, deleteReaderBookmark, deleteReadingProgress, errorMessage,
-  fetchMySubscription, fetchReaderBookmarks, fetchReadingProgress, submitReaderReport,
+  fetchAllReaderBookmarks, fetchAllReadingProgress, fetchMySubscription, submitReaderReport,
 } from '../api/client';
 // Import type { Bookmark as BookmarkType, ReadingProgress, Subscription } từ ../types để dùng trong giao diện.
 import type { Bookmark as BookmarkType, ReadingProgress, Subscription } from '../types';
@@ -60,17 +60,17 @@ export function ReaderAccountPage() {
     // Biến active nhận giá trị từ true. const không gán lại; let có thể cập nhật.
     let active = true;
     // Gọi/thực thi Promise.allSettled với đối số để cập nhật logic/giao diện: Promise.allSettled([fetchReaderBookmarks(), fetchReadingProgress(), fetchMySubsc
-    Promise.allSettled([fetchReaderBookmarks(), fetchReadingProgress(), fetchMySubscription()])
+    Promise.allSettled([fetchAllReaderBookmarks(), fetchAllReadingProgress(), fetchMySubscription()])
       .then(([bookmarkResult, progressResult, subscriptionResult]) => {
         // if chỉ chạy nhánh này khi điều kiện !active đúng.
         if (!active) return;
         // Biến failures nhận giá trị từ []. const không gán lại; let có thể cập nhật.
         const failures: string[] = [];
         // if chỉ chạy nhánh này khi điều kiện bookmarkResult.status === 'fulfilled' đúng.
-        if (bookmarkResult.status === 'fulfilled') setBookmarks(bookmarkResult.value.bookmarks);
+        if (bookmarkResult.status === 'fulfilled') setBookmarks(bookmarkResult.value);
         else failures.push(`Chương đã lưu: ${errorMessage(bookmarkResult.reason)}`);
         // if chỉ chạy nhánh này khi điều kiện progressResult.status === 'fulfilled' đúng.
-        if (progressResult.status === 'fulfilled') setProgress(progressResult.value.progress);
+        if (progressResult.status === 'fulfilled') setProgress(progressResult.value);
         else failures.push(`Lịch sử đọc: ${errorMessage(progressResult.reason)}`);
         // if chỉ chạy nhánh này khi điều kiện subscriptionResult.status === 'fulfilled' đúng.
         if (subscriptionResult.status === 'fulfilled') setSubscription(subscriptionResult.value);

@@ -18,6 +18,8 @@ import { mapDtoList, toBookDto } from '../utils/api-dto.js';
 import * as bookService from '../services/book.service.js';
 // Import XLSX từ xlsx để dùng trong module.
 import XLSX from 'xlsx';
+import mongoose from 'mongoose';
+import { BOOK_CATEGORIES } from '../constants/book-categories.js';
 // Import { deleteBooksBulkService } từ ../services/book.service.js để dùng trong module.
 import { deleteBooksBulkService } from '../services/book.service.js'
 // Import { resolveBookReaderMode } từ ../utils/book-reader-mode.js để dùng trong module.
@@ -117,13 +119,15 @@ export const importBooksExcelController = async (req, res, next) => {
     }
 
     // return kết thúc hàm và trả res.status(200).json({ status: 'success', message: `Nhập thành công ${succe về nơi gọi.
-    return res.status(200).json({
+    return res.status(successCount === 0 ? 422 : 200).json({
       // Trường status lưu 'success' làm giá trị trong object.
-      status: 'success',
+      status: successCount === 0 ? 'error' : errors.length ? 'partial' : 'success',
       // Trường message lưu `Nhập thành công ${successCount}/${sheetData.length} đầ làm giá trị trong object.
       message: `Nhập thành công ${successCount}/${sheetData.length} đầu sách từ file Excel.`,
       // Khóa errors nhận biến cùng tên làm giá trị.
       errors,
+      successCount,
+      failedCount: errors.length,
     });
   } catch (error) {
     // Gọi/thực thi next với các đối số để thực hiện thao tác: next(error)
@@ -144,7 +148,7 @@ export const listBooks = asyncHandler(async (req, res) => {
     // if chỉ chạy nhánh này khi điều kiện req.query.category đúng.
     if (req.query.category) {
         // Khai báo categories nhận giá trị từ ['ebook', 'audiobook', 'comic', 'webnovel']. const giữ biến không gán lại; let cho phép cập nhật.
-        const categories = ['ebook', 'audiobook', 'comic', 'webnovel'];
+        const categories = BOOK_CATEGORIES;
         // if chỉ chạy nhánh này khi điều kiện typeof req.query.category !== 'string' || !categories.includes(req.query.ca đúng.
         if (typeof req.query.category !== 'string' || !categories.includes(req.query.category)) {
             // throw phát sinh lỗi để middleware tầng trên chuẩn hóa phản hồi.
@@ -388,7 +392,11 @@ export const deleteBook = asyncHandler(async (req, res) => {
     // await chờ tác vụ bất đồng bộ xong trước bước sau: await bookService.deleteBook(req.params.bookId)
     await bookService.deleteBook(req.params.bookId);
     // await chờ tác vụ bất đồng bộ xong trước bước sau: await Promise.all([removePrivateBookFile(book.file_key), removePrivateBookF
-    await Promise.all([removePrivateBookFile(book.file_key), removePrivateBookFile(book.cover_file_key)]);
+    const cleanup = await Promise.allSettled([
+        removePrivateBookFile(book.file_key), removePrivateBookFile(book.cover_file_key)
+    ]);
+    cleanup.filter((result) => result.status === 'rejected')
+        .forEach((result) => console.error('Could not remove deleted book file:', result.reason?.message || result.reason));
     // return kết thúc hàm và trả res.json({ status: 'success', message: 'Book deleted successfully' }) về nơi gọi.
     return res.json({ status: 'success', message: 'Book deleted successfully' });
 });
@@ -416,8 +424,18 @@ export const deleteBulkBooks = async (req, res, next) => {
       });
     }
 
+    if (ids.some((id) => !mongoose.isValidObjectId(id))) {
+      return res.status(400).json({ status: 'error', message: 'Có ID sách không hợp lệ.' });
+    }
+
     // Khai báo deletedCount nhận giá trị từ await deleteBooksBulkService(ids). const giữ biến không gán lại; let cho phép cập nhật.
+    const booksToDelete = await Book.find({ _id: { $in: ids } }).select('+file_key +cover_file_key').lean();
     const deletedCount = await deleteBooksBulkService(ids);
+    const cleanup = await Promise.allSettled(booksToDelete.flatMap((book) => [
+      removePrivateBookFile(book.file_key), removePrivateBookFile(book.cover_file_key)
+    ]));
+    cleanup.filter((result) => result.status === 'rejected')
+      .forEach((result) => console.error('Could not remove bulk-deleted book file:', result.reason?.message || result.reason));
 
     // return kết thúc hàm và trả res.status(200).json({ success: true, message: `Đã xóa thành công ${deleted về nơi gọi.
     return res.status(200).json({

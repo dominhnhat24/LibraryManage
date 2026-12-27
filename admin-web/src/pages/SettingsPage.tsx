@@ -2,9 +2,9 @@
 /**
  * Tệp admin-web/src/pages/SettingsPage.tsx: thành phần/module của ứng dụng React. Chú thích giải thích phụ thuộc, state/biến, điều kiện và luồng gọi.
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 // Import { AlertCircle, Check, ChevronRight, LockKeyhole, LogOut, Sun, UserRound } từ lucide-react để dùng trong giao diện.
-import { AlertCircle, Check, ChevronRight, LockKeyhole, LogOut, Sun, UserRound } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronRight, LockKeyhole, LogOut, Sun, UserRound } from 'lucide-react';
 // Import { Link, useNavigate } từ react-router-dom để dùng trong giao diện.
 import { Link, useNavigate } from 'react-router-dom';
 // Import { ReaderLayout } từ ../components/ReaderLayout để dùng trong giao diện.
@@ -18,6 +18,62 @@ import { errorMessage } from '../api/client';
 type ThemePreference = 'auto' | 'light' | 'dark';
 // Kiểu ReadingSize mô tả hình dạng dữ liệu để TypeScript kiểm tra lúc biên dịch.
 type ReadingSize = 'small' | 'medium' | 'large';
+
+function SettingsChoice<T extends string>({ ariaLabel, value, options, onChange }: {
+  ariaLabel: string;
+  value: T;
+  options: Array<{ value: T; label: string }>;
+  onChange: (value: T) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
+
+  useEffect(() => {
+    if (!open) return;
+    const closeFromOutside = (event: PointerEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', closeFromOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeFromOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open) optionRefs.current[selectedIndex]?.focus();
+  }, [open, selectedIndex]);
+
+  function moveFocus(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const nextIndex = event.key === 'Home' ? 0
+      : event.key === 'End' ? options.length - 1
+        : (index + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length;
+    optionRefs.current[nextIndex]?.focus();
+  }
+
+  return <div className={`ob-settings-select ${open ? 'is-open' : ''}`} ref={wrapperRef}>
+    <button aria-expanded={open} aria-haspopup="menu" aria-label={ariaLabel} className="ob-settings-select-trigger" onClick={() => setOpen((current) => !current)} ref={triggerRef} type="button">
+      <span>{options[selectedIndex]?.label}</span><ChevronDown aria-hidden="true" size={15} />
+    </button>
+    {open && <div aria-label={ariaLabel} className="ob-settings-select-menu" role="menu">
+      {options.map((option, index) => <button aria-checked={option.value === value} className="ob-settings-select-option" key={option.value} onClick={() => { onChange(option.value); setOpen(false); triggerRef.current?.focus(); }} onKeyDown={(event) => moveFocus(event, index)} ref={(element) => { optionRefs.current[index] = element; }} role="menuitemradio" type="button">
+        <span>{option.label}</span>{option.value === value && <Check aria-hidden="true" size={15} />}
+      </button>)}
+    </div>}
+  </div>;
+}
 
 /**
  * Hàm/thành phần SettingsPage: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
@@ -152,8 +208,8 @@ export function SettingsPage() {
       <section className="ob-settings-group">
         <h2>Hiển thị</h2>
         <div className="ob-settings-card ob-settings-options">
-          <label className="ob-settings-row"><span className="ob-settings-option-icon"><Sun size={14} /></span><span className="ob-settings-row-copy"><strong>Chế độ sáng/tối</strong><small>Giao diện HarveyBook</small></span><select aria-label="Chế độ sáng/tối" value={theme} onChange={(event) => setTheme(event.target.value as ThemePreference)}><option value="auto">Tự động</option><option value="light">Sáng</option><option value="dark">Tối</option></select></label>
-          <label className="ob-settings-row"><span className="ob-settings-option-icon"><UserRound size={14} /></span><span className="ob-settings-row-copy"><strong>Kích thước chữ đọc</strong><small>Áp dụng cho trang đọc sách</small></span><select aria-label="Kích thước chữ đọc" value={readingSize} onChange={(event) => setReadingSize(event.target.value as ReadingSize)}><option value="small">Nhỏ</option><option value="medium">Vừa</option><option value="large">Lớn</option></select></label>
+          <div className="ob-settings-row"><span className="ob-settings-option-icon"><Sun size={14} /></span><span className="ob-settings-row-copy"><strong>Chế độ sáng/tối</strong><small>Giao diện HarveyBook</small></span><SettingsChoice ariaLabel="Chế độ sáng/tối" onChange={setTheme} options={[{ value: 'auto', label: 'Tự động' }, { value: 'light', label: 'Sáng' }, { value: 'dark', label: 'Tối' }]} value={theme} /></div>
+          <div className="ob-settings-row"><span className="ob-settings-option-icon"><UserRound size={14} /></span><span className="ob-settings-row-copy"><strong>Kích thước chữ đọc</strong><small>Áp dụng cho trang đọc sách</small></span><SettingsChoice ariaLabel="Kích thước chữ đọc" onChange={setReadingSize} options={[{ value: 'small', label: 'Nhỏ' }, { value: 'medium', label: 'Vừa' }, { value: 'large', label: 'Lớn' }]} value={readingSize} /></div>
           <div className="ob-settings-row"><span className="ob-settings-option-icon">文</span><span className="ob-settings-row-copy"><strong>Ngôn ngữ</strong><small>Ngôn ngữ đang dùng trong ứng dụng</small></span><span className="ob-settings-static-value">Tiếng Việt</span></div>
         </div>
       </section>

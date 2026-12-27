@@ -112,7 +112,10 @@ export const getAdminDashboard = asyncHandler(async (req, res) => {
             { $sort: { count: -1, _id: 1 } }
         ]),
         ReadingEvent.aggregate([
-            { $match: { createdAt: { $gte: startDate, $lte: now } } },
+            { $match: {
+                createdAt: { $gte: startDate, $lte: now },
+                action: { $in: ['chapter_open', 'file_open'] }
+            } },
             {
                 // Trường $group lưu { _id: { $dateToString: { format: '%Y-%m-%d', date: '$c làm giá trị trong object.
                 $group: {
@@ -127,7 +130,10 @@ export const getAdminDashboard = asyncHandler(async (req, res) => {
             },
             { $sort: { _id: 1 } }
         ]),
-        ReadingEvent.countDocuments({ createdAt: { $gte: startDate, $lte: now } })
+        ReadingEvent.countDocuments({
+            createdAt: { $gte: startDate, $lte: now },
+            action: { $in: ['chapter_open', 'file_open'] }
+        })
     ]);
 
     // Khai báo activityMap nhận giá trị từ new Map(dailyReadCounts.map((item) => [item._id, item.c. const giữ biến không gán lại; let cho phép cập nhật.

@@ -20,7 +20,7 @@ test('chapter catalog access levels match active user entitlements', () => {
     assert.deepEqual(getReadableChapterAccessLevels(null), []);
 });
 
-test('readable chapter query is scoped to book/access and excludes content', async () => {
+test('readable chapter query is scoped to book/access and selects content for a safe catalog excerpt', async () => {
     const originalFind = Chapter.find;
     const originalCountDocuments = Chapter.countDocuments;
     let capturedQuery;
@@ -58,7 +58,7 @@ test('readable chapter query is scoped to book/access and excludes content', asy
             book_id: 'book-1',
             access_level: { $in: ['free', 'premium'] }
         });
-        assert.equal(selectedFields.includes('content'), false);
+        assert.equal(selectedFields.includes('content'), true);
         assert.equal(skipped, 10);
         assert.equal(limited, 10);
         assert.deepEqual(result.pagination, { total: 21, page: 2, limit: 10, totalPages: 3 });

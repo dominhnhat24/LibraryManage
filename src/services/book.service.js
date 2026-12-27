@@ -9,6 +9,20 @@ import { slugify } from '../utils/slugify.util.js'; // (Tùy chọn) Hàm tạo 
 import ApiError from '../utils/api-error.js';
 // Import mongoose từ mongoose để dùng trong module.
 import mongoose from 'mongoose';
+import Chapter from '../models/chapter.model.js';
+import Bookmark from '../models/bookmarks.js';
+import Comment from '../models/comment.model.js';
+import ReadingProgress from '../models/reading-progress.model.js';
+import ReadingEvent from '../models/reading-event.model.js';
+
+const deleteBookRelations = async (bookIds, session) => {
+    const ids = Array.isArray(bookIds) ? bookIds : [bookIds];
+    await Chapter.deleteMany({ book_id: { $in: ids } }, { session });
+    await Bookmark.deleteMany({ book: { $in: ids } }, { session });
+    await Comment.deleteMany({ book: { $in: ids } }, { session });
+    await ReadingProgress.deleteMany({ book: { $in: ids } }, { session });
+    await ReadingEvent.deleteMany({ book: { $in: ids } }, { session });
+};
     // 1. Tạo sách mới
     /**
      * Hàm createBook: thực hiện phần xử lý theo tên và quy tắc nghiệp vụ tương ứng.
@@ -52,15 +66,19 @@ import mongoose from 'mongoose';
      */
     export const getAllBooks = async (filter, options) => {
         // Khai báo { search, category, genre, status, pag nhận giá trị từ filter. const giữ biến không gán lại; let cho phép cập nhật.
-        const { search, category, genre, status, page = 1, limit = 10 } = filter;
+        const { search, author, category, genre, publication_year, status, sort = 'newest', page = 1, limit = 10 } = filter;
         // Khai báo query nhận giá trị từ {}. const giữ biến không gán lại; let cho phép cập nhật.
         const query = {};
 
         // Tìm kiếm theo từ khóa (tiêu đề sách)
         // if chỉ chạy nhánh này khi điều kiện search đúng.
         if (search) {
-            // Gọi/thực thi biểu thức để thực hiện thao tác: query.title = { $regex: search, $options: 'i' }
-            query.title = { $regex: search, $options: 'i' }; // Không phân biệt hoa thường
+            const escapedSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const searchPattern = { $regex: escapedSearch, $options: 'i' };
+            query.$or = [{ title: searchPattern }, { author_name: searchPattern }];
+        } else if (author) {
+            const escapedAuthor = String(author).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            query.author_name = { $regex: escapedAuthor, $options: 'i' };
         }
 
         // Lọc theo thể loại
@@ -76,6 +94,14 @@ import mongoose from 'mongoose';
             query.genre = genre;
         }
 
+        if (publication_year !== undefined && publication_year !== '') {
+            const year = Number(publication_year);
+            if (!Number.isInteger(year)) {
+                throw new ApiError(400, 'Năm xuất bản không hợp lệ.');
+            }
+            query.publication_year = year;
+        }
+
         // Lọc theo trạng thái
         // if chỉ chạy nhánh này khi điều kiện status đúng.
         if (status) {
@@ -88,8 +114,7 @@ import mongoose from 'mongoose';
 
         // Khai báo books nhận giá trị từ await Book.find(query) .populate('category', 'name slug. const giữ biến không gán lại; let cho phép cập nhật.
         const books = await Book.find(query)
-            .populate('category', 'name slug') // Populate lấy thông tin thể loại nếu có
-            .sort({ createdAt: -1 })
+            .sort(sort === 'title' ? { title: 1, _id: 1 } : { createdAt: -1, _id: -1 })
             .skip(skip)
             .limit(limit);
 
@@ -135,12 +160,12 @@ import mongoose from 'mongoose';
             query,
             { $inc: { views_count: 1 } },
             { new: true }
-        ).select('+file_key').populate('category', 'name slug');
+        ).select('+file_key');
 
         // if chỉ chạy nhánh này khi điều kiện !book đúng.
         if (!book) {
             // throw phát sinh lỗi để middleware tầng trên chuẩn hóa phản hồi.
-            throw new Error('Không tìm thấy cuốn sách này.');
+            throw new ApiError(404, 'Không tìm thấy cuốn sách này.');
         }
 
         // return kết thúc hàm và trả book về nơi gọi.
@@ -186,13 +211,18 @@ import mongoose from 'mongoose';
      * Gọi tiếp: findByIdAndDelete, Error.
      */
     export const deleteBook = async (bookId) => {
-        // Khai báo deletedBook nhận giá trị từ await Book.findByIdAndDelete(bookId). const giữ biến không gán lại; let cho phép cập nhật.
-        const deletedBook = await Book.findByIdAndDelete(bookId);
-        
-        // if chỉ chạy nhánh này khi điều kiện !deletedBook đúng.
-        if (!deletedBook) {
-            // throw phát sinh lỗi để middleware tầng trên chuẩn hóa phản hồi.
-            throw new Error('Không tìm thấy sách để xóa.');
+        const session = await mongoose.startSession();
+        let deletedBook;
+        try {
+            await session.withTransaction(async () => {
+                deletedBook = await Book.findById(bookId).session(session);
+                if (!deletedBook) throw new ApiError(404, 'Book not found');
+
+                await deleteBookRelations(bookId, session);
+                await Book.deleteOne({ _id: bookId }, { session });
+            });
+        } finally {
+            await session.endSession();
         }
 
         // return kết thúc hàm và trả { message: 'Xóa sách thành công', deletedBook } về nơi gọi.
@@ -233,11 +263,21 @@ import mongoose from 'mongoose';
     }
 
     // Khai báo result nhận giá trị từ await Book.deleteMany({ _id: { $in: ids }, }). const giữ biến không gán lại; let cho phép cập nhật.
-    const result = await Book.deleteMany({
-        // Trường _id lưu { $in: ids } làm giá trị trong object.
-        _id: { $in: ids },
-    });
+    const session = await mongoose.startSession();
+    let deletedCount = 0;
+    try {
+        await session.withTransaction(async () => {
+            const existing = await Book.find({ _id: { $in: ids } }).select('_id').session(session).lean();
+            const existingIds = existing.map((book) => book._id);
+            if (!existingIds.length) return;
 
-    // return kết thúc hàm và trả result.deletedCount về nơi gọi.
-    return result.deletedCount;
+            await deleteBookRelations(existingIds, session);
+            const result = await Book.deleteMany({ _id: { $in: existingIds } }, { session });
+            deletedCount = result.deletedCount;
+        });
+    } finally {
+        await session.endSession();
+    }
+
+    return deletedCount;
     };

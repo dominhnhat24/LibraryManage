@@ -4,6 +4,7 @@
  * Tệp src/controllers/subscription.controller.js: điều khiển request/response và gọi service/model. Chú thích hàm nêu đầu vào, kết quả và lời gọi tiếp để theo dõi luồng.
  */
 import { asyncHandler } from '../utils/async-handler.js';
+import ApiError from '../utils/api-error.js';
 // Import * as subscriptionService từ ../services/subscription.service.js để dùng trong module.
 import * as subscriptionService from '../services/subscription.service.js';
 // Import { mapDtoList, toSubscriptionDto } từ ../utils/api-dto.js để dùng trong module.
@@ -12,6 +13,9 @@ import { mapDtoList, toSubscriptionDto } from '../utils/api-dto.js';
 // [YÊU CẦU THÀNH VIÊN] Ghi nhận yêu cầu gói VIP/Premium; chỉ bật quyền sau khi ADMIN duyệt.
 // Khai báo createSubscription nhận giá trị từ asyncHandler(async (req, res) => { const subscription =. const giữ biến không gán lại; let cho phép cập nhật.
 export const createSubscription = asyncHandler(async (req, res) => {
+    if (!process.env.BANK_NAME || !process.env.BANK_ACCOUNT || !process.env.BANK_ACCOUNT_NAME) {
+        throw new ApiError(503, 'Phương thức thanh toán chưa được cấu hình. Vui lòng liên hệ quản trị viên.');
+    }
     // Khai báo subscription nhận giá trị từ await subscriptionService.createSubscription(req.authUs. const giữ biến không gán lại; let cho phép cập nhật.
     const subscription = await subscriptionService.createSubscription(req.authUser._id, { ...req.body });
     // return kết thúc hàm và trả res.status(201).json({ status: 'success', message: 'Payment request submitt về nơi gọi.
@@ -31,6 +35,8 @@ export const createSubscription = asyncHandler(async (req, res) => {
                 transfer_note: subscription.transfer_note,
                 // Trường bank_name lưu process.env.BANK_NAME || null làm giá trị trong object.
                 bank_name: process.env.BANK_NAME || null,
+                // Mã ngân hàng theo VietQR/SePay, ví dụ VCB, MB hoặc TCB.
+                bank_qr_code: process.env.BANK_QR_CODE || process.env.BANK_NAME || null,
                 // Trường bank_account lưu process.env.BANK_ACCOUNT || null làm giá trị trong object.
                 bank_account: process.env.BANK_ACCOUNT || null,
                 // Trường bank_account_name lưu process.env.BANK_ACCOUNT_NAME || null làm giá trị trong object.
@@ -65,6 +71,8 @@ export const getMySubscriptions = asyncHandler(async (req, res) => {
             transfer_note: subscription.transfer_note,
             // Trường bank_name lưu process.env.BANK_NAME || null làm giá trị trong object.
             bank_name: process.env.BANK_NAME || null,
+            // Mã ngân hàng theo VietQR/SePay, ví dụ VCB, MB hoặc TCB.
+            bank_qr_code: process.env.BANK_QR_CODE || process.env.BANK_NAME || null,
             // Trường bank_account lưu process.env.BANK_ACCOUNT || null làm giá trị trong object.
             bank_account: process.env.BANK_ACCOUNT || null,
             // Trường bank_account_name lưu process.env.BANK_ACCOUNT_NAME || null làm giá trị trong object.

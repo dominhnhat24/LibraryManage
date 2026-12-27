@@ -38,6 +38,7 @@ import chapterRoutes from './src/routes/chapter.routes.js';
 import bookmarkRoutes from './src/routes/bookmark.routes.js';
 // Import readingProgressRoutes từ ./src/routes/reading-progress.routes.js để dùng trong module.
 import readingProgressRoutes from './src/routes/reading-progress.routes.js';
+import notificationRoutes from './src/routes/notification.routes.js';
 // Import { errorHandler, notFoundHandler } từ ./src/middlewares/error.middleware.js để dùng trong module.
 import { errorHandler, notFoundHandler } from './src/middlewares/error.middleware.js';
 // Import { loggerMiddleware } từ ./src/middlewares/logger.middleware.js để dùng trong module.
@@ -151,6 +152,7 @@ app.use('/api/v1/admin/chapters', chapterRoutes);
 app.use('/api/v1/bookmarks', bookmarkRoutes);
 // Gọi/thực thi app.use với các đối số để thực hiện thao tác: app.use('/api/v1/reading-progress', readingProgressRoutes)
 app.use('/api/v1/reading-progress', readingProgressRoutes); 
+app.use('/api/v1/notifications', notificationRoutes);
 // Gọi/thực thi app.use với các đối số để thực hiện thao tác: app.use('/api', commentRoutes)
 app.use('/api', commentRoutes);
 

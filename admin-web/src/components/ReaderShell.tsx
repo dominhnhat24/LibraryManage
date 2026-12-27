@@ -70,9 +70,9 @@ export function ReaderShell({ children, title, subtitle, searchValue = '', onSea
   // Biến initials nhận giá trị từ user?.name?.trim().slice(0, 1).toUpperCase() || 'A'. const không gán lại; let có thể cập nhật.
   const initials = user?.name?.trim().slice(0, 1).toUpperCase() || 'A';
 
-  // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: <div className="booknest-home reader-shared-home"> <section className="booknest-.
-  return <div className="booknest-home reader-shared-home">
-    <section className="booknest-book">
+  // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: <div className="reader-shell reader-shared-home"> <section className="reader-bookframe">
+  return <div className="reader-shell reader-shared-home">
+    <section className="reader-bookframe">
       <ReaderSidebar collapsed={isSidebarCollapsed} onToggle={() => setIsSidebarCollapsed((prev) => {
         // Biến next nhận giá trị từ !prev. const không gán lại; let có thể cập nhật.
         const next = !prev;

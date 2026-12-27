@@ -44,6 +44,7 @@ export function ReadingHistoryPage() {
   const [error, setError] = useState('');
   // Biến [clearing, setClearing] nhận giá trị từ useState(false). const không gán lại; let có thể cập nhật.
   const [clearing, setClearing] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   // Biến [notice, setNotice] nhận giá trị từ useState(''). const không gán lại; let có thể cập nhật.
   const [notice, setNotice] = useState('');
 
@@ -51,11 +52,10 @@ export function ReadingHistoryPage() {
    * Hàm/thành phần handleClearHistory: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
    * Tham số/props: không có tham số.
    * Kết quả: trả giá trị hoặc giao diện cho thành phần/nơi gọi.
-   * Gọi tiếp: confirm, setClearing, setError, setNotice, clearReadingHistory, setItems, setPagination, setPage.
+   * Gọi tiếp: setConfirmClearOpen, setClearing, setError, setNotice, clearReadingHistory, setItems, setPagination, setPage.
    */
   async function handleClearHistory() {
-    // if chỉ chạy nhánh này khi điều kiện !window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử đọc? Tiến độ đọc đã lưu cũ đúng.
-    if (!window.confirm('Bạn có chắc muốn xóa toàn bộ lịch sử đọc? Tiến độ đọc đã lưu cũng sẽ bị xóa.')) return;
+    setConfirmClearOpen(false);
     // Gọi/thực thi setClearing với đối số để cập nhật logic/giao diện: setClearing(true)
     setClearing(true);
     // Gọi/thực thi setError với đối số để cập nhật logic/giao diện: setError('')
@@ -123,7 +123,7 @@ export function ReadingHistoryPage() {
   return <ReaderLayout searchValue={search} onSearchChange={(value) => { setSearch(value); setPage(1); }}>
     <div className="bn-page-header flex flex-wrap items-center justify-between gap-4">
       <div><h1 className="bn-page-title-main">Lịch sử đọc</h1><p className="bn-page-subtitle-main">Những cuốn sách bạn đã đọc gần đây</p></div>
-      <button aria-label="Xóa toàn bộ lịch sử đọc" className="button-secondary !min-h-10 !px-4 !text-rose-700" disabled={clearing || loading || !(pagination?.total ?? 0)} onClick={() => void handleClearHistory()} type="button"><Trash2 size={16} />{clearing ? 'Đang xóa…' : 'Xóa lịch sử đọc'}</button>
+      <button aria-label="Xóa toàn bộ lịch sử đọc" className="button-secondary !min-h-10 !px-4 !text-rose-700" disabled={clearing || loading || !(pagination?.total ?? 0)} onClick={() => setConfirmClearOpen(true)} type="button"><Trash2 size={16} />{clearing ? 'Đang xóa…' : 'Xóa lịch sử đọc'}</button>
     </div>
     {notice && <div className="ob-page-message" role="status">{notice}</div>}
     {error && <div className="ob-page-message is-error" role="alert">{error}</div>}
@@ -148,5 +148,17 @@ export function ReadingHistoryPage() {
         <button className="button-secondary !min-h-9 !px-3" disabled={currentPage >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} type="button">Tiếp <ChevronRight size={15} /></button>
       </nav>}
     </> : <div className="ob-empty-state"><h2>{search.trim() ? 'Không tìm thấy sách phù hợp' : 'Chưa có lịch sử đọc'}</h2><p>{search.trim() ? 'Thử tìm bằng tên sách hoặc tác giả khác.' : 'Sách bạn đã đọc sẽ xuất hiện tại đây.'}</p><Link to="/catalog">Khám phá sách</Link></div>}
+    {confirmClearOpen && <div className="reader-history-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !clearing) setConfirmClearOpen(false); }} role="presentation">
+      <section aria-labelledby="reader-history-confirm-title" aria-modal="true" className="reader-history-confirm-panel" role="alertdialog">
+        <div className="reader-history-confirm-icon"><Trash2 size={20} /></div>
+        <p className="reader-history-confirm-eyebrow">Xác nhận thao tác</p>
+        <h2 id="reader-history-confirm-title">Xóa toàn bộ lịch sử đọc?</h2>
+        <p className="reader-history-confirm-copy">Lịch sử đọc và tiến độ đọc đã lưu sẽ bị xóa. Bạn không thể hoàn tác thao tác này.</p>
+        <div className="reader-history-confirm-actions">
+          <button className="reader-history-confirm-cancel" disabled={clearing} onClick={() => setConfirmClearOpen(false)} type="button">Giữ lại</button>
+          <button className="reader-history-confirm-delete" disabled={clearing} onClick={() => void handleClearHistory()} type="button"><Trash2 size={16} />{clearing ? 'Đang xóa…' : 'Xóa lịch sử'}</button>
+        </div>
+      </section>
+    </div>}
   </ReaderLayout>;
 }

@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bookmark as BookmarkIcon } from 'lucide-react';
 // Import { ReaderLayout } từ ../components/ReaderLayout để dùng trong giao diện.
 import { ReaderLayout } from '../components/ReaderLayout';
+import { Book3D } from '../components/Book3D';
 // Import { useAuth } từ ../auth/AuthContext để dùng trong giao diện.
 import { useAuth } from '../auth/AuthContext';
 // Import { deleteReaderBookmark, errorMessage, fetchPublicBook, fetchReaderBookmarks } từ ../api/client để dùng trong giao diện.
@@ -86,6 +87,9 @@ export function FavoritesPage() {
   return <ReaderLayout searchValue={search} onSearchChange={setSearch}>
     <div className="bn-page-header"><h1 className="bn-page-title-main">Sách yêu thích</h1><p className="bn-page-subtitle-main">Những cuốn sách bạn đã lưu để đọc sau</p></div>
     {error && <div className="ob-page-message is-error" role="alert">{error}</div>}
-    {loading ? <div className="ob-page-message">Đang tải sách yêu thích…</div> : filtered.length ? <div className="ob-book-grid ob-favorites-grid">{filtered.map(({ bookmark, book }) => <article className="ob-book-card" key={bookmark._id}><div className="ob-favorite-cover"><Link to={`/books/${encodeURIComponent(book._id)}`} className="ob-book-cover-link"><img src={book.cover_url || '/book-cover-placeholder.svg'} alt={book.title} className="ob-book-cover" onError={(e) => { e.currentTarget.src = '/book-cover-placeholder.svg'; }} /></Link><button aria-pressed="true" className="ob-favorite-button" disabled={removingIds.has(bookmark._id)} type="button" aria-label={`Bỏ yêu thích ${book.title}`} title={removingIds.has(bookmark._id) ? 'Đang bỏ lưu…' : 'Bỏ yêu thích'} onClick={() => void remove(bookmark)}><BookmarkIcon size={17} fill="currentColor" /></button></div><div className="ob-book-info"><Link to={`/books/${encodeURIComponent(book._id)}`} className="ob-book-title">{book.title}</Link><span className="ob-book-author">{book.author_name}</span></div></article>)}</div> : <div className="ob-empty-state"><h2>{items.length ? 'Không tìm thấy sách phù hợp' : 'Chưa có sách yêu thích'}</h2><p>{items.length ? 'Thử tìm bằng tên sách hoặc tác giả khác.' : 'Lưu một cuốn sách khi đọc để tìm lại tại đây.'}</p><Link to="/catalog">Khám phá sách</Link></div>}
+    {loading ? <div className="ob-page-message">Đang tải sách yêu thích…</div> : filtered.length ? <div className="book3d-grid book3d-favorites-grid">{filtered.map(({ bookmark, book }) => <article className="book3d-favorite-card ob-favorite-cover" key={bookmark._id}>
+      <Book3D author={book.author_name} coverUrl={book.cover_url} href={`/books/${encodeURIComponent(book._id)}`} title={book.title} />
+      <button aria-pressed="true" className="ob-favorite-button" disabled={removingIds.has(bookmark._id)} type="button" aria-label={`Bỏ yêu thích ${book.title}`} title={removingIds.has(bookmark._id) ? 'Đang bỏ lưu…' : 'Bỏ yêu thích'} onClick={() => void remove(bookmark)}><BookmarkIcon size={17} fill="currentColor" /></button>
+    </article>)}</div> : <div className="ob-empty-state"><h2>{items.length ? 'Không tìm thấy sách phù hợp' : 'Chưa có sách yêu thích'}</h2><p>{items.length ? 'Thử tìm bằng tên sách hoặc tác giả khác.' : 'Lưu một cuốn sách khi đọc để tìm lại tại đây.'}</p><Link to="/catalog">Khám phá sách</Link></div>}
   </ReaderLayout>;
 }

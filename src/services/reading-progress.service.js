@@ -65,12 +65,18 @@ export const recordReadingOpen = async (userId, bookId, chapterId = null, action
     // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc giải phóng tài nguyên.
     try {
         // await chờ tác vụ bất đồng bộ xong trước bước sau: await ReadingEvent.updateOne({ _id: eventId }, { $setOnInsert: { user: user
-        await ReadingEvent.updateOne({ _id: eventId }, { $setOnInsert: {
+        const eventWrite = await ReadingEvent.updateOne({ _id: eventId }, { $setOnInsert: {
             // Trường user lưu userId làm giá trị trong object.
             user: userId, book: bookId, chapter: chapterId, action,
             // Trường createdAt lưu now làm giá trị trong object.
             createdAt: now
         } }, { upsert: true, setDefaultsOnInsert: true });
+        // Count one opened chapter only when this idempotent event was newly inserted.
+        if (eventWrite.upsertedCount > 0 && chapterId) {
+            await ReadingProgress.updateOne({ user: userId, book: bookId }, {
+                $inc: { total_chapter_reads: 1 }
+            });
+        }
     } catch (error) {
         // if chỉ chạy nhánh này khi điều kiện error.code !== 11000 đúng.
         if (error.code !== 11000) throw error;
@@ -144,7 +150,9 @@ export const completeChapter = async (userId, bookId, chapterId) => {
     } }];
 
     // Khai báo progress nhận giá trị từ await ReadingProgress.findOneAndUpdate(filter, update, . const giữ biến không gán lại; let cho phép cập nhật.
-    let progress = await ReadingProgress.findOneAndUpdate(filter, update, { new: true });
+    let progress = await ReadingProgress.findOneAndUpdate(filter, update, {
+        returnDocument: 'after', updatePipeline: true
+    });
     // Khai báo newlyCompleted nhận giá trị từ Boolean(progress). const giữ biến không gán lại; let cho phép cập nhật.
     let newlyCompleted = Boolean(progress);
     // if chỉ chạy nhánh này khi điều kiện !progress đúng.
@@ -174,13 +182,17 @@ export const completeChapter = async (userId, bookId, chapterId) => {
                 // if chỉ chạy nhánh này khi điều kiện error.code !== 11000 đúng.
                 if (error.code !== 11000) throw error;
                 // await chờ tác vụ bất đồng bộ xong trước bước sau: progress = await ReadingProgress.findOneAndUpdate(filter, update, { new: tr
-                progress = await ReadingProgress.findOneAndUpdate(filter, update, { new: true });
+                progress = await ReadingProgress.findOneAndUpdate(filter, update, {
+                    returnDocument: 'after', updatePipeline: true
+                });
                 // Gọi/thực thi Boolean với các đối số để thực hiện thao tác: newlyCompleted = Boolean(progress)
                 newlyCompleted = Boolean(progress);
             }
         } else if (!(progress.completed_chapter_ids || []).some((id) => String(id) === String(chapterId))) {
             // await chờ tác vụ bất đồng bộ xong trước bước sau: progress = await ReadingProgress.findOneAndUpdate(filter, update, { new: tr
-            progress = await ReadingProgress.findOneAndUpdate(filter, update, { new: true });
+            progress = await ReadingProgress.findOneAndUpdate(filter, update, {
+                returnDocument: 'after', updatePipeline: true
+            });
             // Gọi/thực thi Boolean với các đối số để thực hiện thao tác: newlyCompleted = Boolean(progress)
             newlyCompleted = Boolean(progress);
         }
@@ -248,6 +260,23 @@ export const getAllReadingProgress = async (userId, filters = {}) => {
             .sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
         ReadingProgress.countDocuments(query)
     ]);
+    if (progress.length) {
+        const bookIds = progress.map((item) => item.book?._id || item.book).filter(Boolean);
+        const readCounts = await ReadingEvent.aggregate([
+            { $match: {
+                user: userId,
+                book: { $in: bookIds },
+                chapter: { $ne: null },
+                action: { $in: ['chapter', 'chapter_open'] }
+            } },
+            { $group: { _id: '$book', count: { $sum: 1 } } }
+        ]);
+        const countByBook = new Map(readCounts.map((item) => [String(item._id), item.count]));
+        for (const item of progress) {
+            const bookId = item.book?._id || item.book;
+            item.total_chapter_reads = Math.max(item.total_chapter_reads || 0, countByBook.get(String(bookId)) || 0);
+        }
+    }
     // await chờ tác vụ bất đồng bộ xong trước bước sau: await Promise.all(progress.map(async (item) => { const lastEvent = await Re
     await Promise.all(progress.map(async (item) => {
         // Khai báo lastEvent nhận giá trị từ await ReadingEvent.findOne({ user: userId, book: item.b. const giữ biến không gán lại; let cho phép cập nhật.
@@ -342,8 +371,9 @@ export const deleteReadingProgress = async (progressId, userId) => {
  * Gọi tiếp: deleteMany.
  */
 export const deleteAllReadingProgress = async (userId) => {
-    // Khai báo result nhận giá trị từ await ReadingProgress.deleteMany({ user: userId }). const giữ biến không gán lại; let cho phép cập nhật.
-    const result = await ReadingProgress.deleteMany({ user: userId });
-    // return kết thúc hàm và trả result.deletedCount || 0 về nơi gọi.
-    return result.deletedCount || 0;
+    const [progressResult, eventResult] = await Promise.all([
+        ReadingProgress.deleteMany({ user: userId }),
+        ReadingEvent.deleteMany({ user: userId })
+    ]);
+    return (progressResult.deletedCount || 0) + (eventResult.deletedCount || 0);
 };

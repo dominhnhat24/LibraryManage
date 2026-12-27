@@ -25,11 +25,11 @@ export function ReaderSidebar({ collapsed, onToggle, showLabels = false }: { col
   ];
 
   // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: <aside className={`booknest-sidebar ${collapsed ? 'is-collapsed' : ''} ${showLab.
-  return <aside className={`booknest-sidebar ${collapsed ? 'is-collapsed' : ''} ${showLabels ? 'is-labeled' : ''}`} aria-label="Điều hướng">
-    <Link className="harveybook-sidebar-brand" to="/" aria-label="HarveyBook - Trang chủ"><img src="/HarveyBook-gold.png" alt="HarveyBook" className="harveybook-logo" /></Link>
-    <nav className={`booknest-side-nav ${collapsed ? 'is-collapsed' : ''}`} aria-hidden={collapsed}>
-      {links.map(({ to, label, active, icon: Icon, size, stroke }) => <Link key={to} className={`booknest-side-icon ${active ? 'is-active' : ''}`} to={to} aria-label={label} title={label} tabIndex={collapsed ? -1 : 0}><Icon size={size} strokeWidth={stroke} />{showLabels && <span>{label === 'Tủ sách' ? 'Thư viện' : label === 'Lịch sử đọc' ? 'Khám phá' : label === 'Cài đặt' ? 'Tài khoản' : label}</span>}</Link>)}
+  return <aside className={`reader-rail booknest-sidebar ${collapsed ? 'is-collapsed' : ''} ${showLabels ? 'is-labeled' : ''}`} aria-label="Điều hướng">
+    <Link className="reader-rail-brand harveybook-sidebar-brand" to="/" aria-label="HarveyBook - Trang chủ"><img src="/HarveyBook-gold.png" alt="HarveyBook" className="harveybook-logo" /></Link>
+    <nav className={`reader-rail-links booknest-side-nav ${collapsed ? 'is-collapsed' : ''}`} aria-hidden={collapsed}>
+      {links.map(({ to, label, active, icon: Icon, size, stroke }) => <Link key={to} className={`reader-rail-link booknest-side-icon ${active ? 'is-active' : ''}`} to={to} aria-label={label} title={label} tabIndex={collapsed ? -1 : 0}><Icon size={size} strokeWidth={stroke} />{showLabels && <span>{label === 'Tủ sách' ? 'Thư viện' : label === 'Lịch sử đọc' ? 'Khám phá' : label === 'Cài đặt' ? 'Tài khoản' : label}</span>}</Link>)}
     </nav>
-    <button className="booknest-side-icon booknest-menu-button" type="button" aria-label={collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'} title={collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'} aria-expanded={!collapsed} onClick={onToggle}><Menu size={22} strokeWidth={1.5} /></button>
+    <button className="reader-rail-link reader-rail-menu booknest-side-icon booknest-menu-button" type="button" aria-label={collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'} title={collapsed ? 'Mở rộng Sidebar' : 'Thu gọn Sidebar'} aria-expanded={!collapsed} onClick={onToggle}><Menu size={22} strokeWidth={1.5} /></button>
   </aside>;
 }

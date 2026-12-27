@@ -9,6 +9,7 @@ import mongoose from 'mongoose';
 import Subscription from '../models/subscription.model.js';
 // Import User từ ../models/user.model.js để dùng trong module.
 import User from '../models/user.model.js';
+import Notification from '../models/notification.model.js';
 // Import ApiError từ ../utils/api-error.js để dùng trong module.
 import ApiError from '../utils/api-error.js';
 // Import { PAGINATION } từ ../constants/pagination.constant.js để dùng trong module.
@@ -210,7 +211,15 @@ export const getAllSubscriptions = async (filters = {}) => {
             throw new ApiError(400, 'Subscription status filter is invalid');
         }
         // Gọi/thực thi biểu thức để thực hiện thao tác: query.status = filters.status
-        query.status = filters.status;
+        if (filters.status === 'expired') {
+            query.$or = [
+                { status: 'expired' },
+                { status: 'active', expires_at: { $lte: new Date() } }
+            ];
+        } else {
+            query.status = filters.status;
+            if (filters.status === 'active') query.expires_at = { $gt: new Date() };
+        }
     }
     // if chỉ chạy nhánh này khi điều kiện filters.plan đúng.
     if (filters.plan) {
@@ -416,6 +425,13 @@ export const approveSubscription = async (subscriptionId, reviewerId, payment = 
             }
             // await chờ tác vụ bất đồng bộ xong trước bước sau: await subscription.save({ session })
             await subscription.save({ session });
+            await Notification.create([{
+                user: user._id,
+                type: 'subscription_approved',
+                title: 'Gói thành viên đã được kích hoạt',
+                message: 'Quyền đọc của bạn đã được cập nhật. Mở trang Thành viên để xem thời hạn.',
+                link: '/membership'
+            }], { session });
             // Gọi/thực thi subscription.toObject với các đối số để thực hiện thao tác: approved = subscription.toObject()
             approved = subscription.toObject();
         });
@@ -435,20 +451,31 @@ export const approveSubscription = async (subscriptionId, reviewerId, payment = 
  * Gọi tiếp: findOneAndUpdate, exists, ApiError.
  */
 export const rejectSubscription = async (subscriptionId, reviewerId) => {
-    // Khai báo subscription nhận giá trị từ await Subscription.findOneAndUpdate( { _id: subscriptio. const giữ biến không gán lại; let cho phép cập nhật.
-    const subscription = await Subscription.findOneAndUpdate(
-        { _id: subscriptionId, status: 'pending' },
-        { $set: { status: 'rejected', reviewed_by: reviewerId } },
-        { new: true, runValidators: true }
-    );
-    // if chỉ chạy nhánh này khi điều kiện !subscription đúng.
-    if (!subscription) {
-        // Khai báo exists nhận giá trị từ await Subscription.exists({ _id: subscriptionId }). const giữ biến không gán lại; let cho phép cập nhật.
-        const exists = await Subscription.exists({ _id: subscriptionId });
-        // throw phát sinh lỗi để middleware tầng trên chuẩn hóa phản hồi.
-        throw new ApiError(exists ? 409 : 404,
-            exists ? 'Subscription is not pending' : 'Subscription not found');
+    const session = await mongoose.startSession();
+    let rejected;
+    try {
+        await session.withTransaction(async () => {
+            const subscription = await Subscription.findOneAndUpdate(
+                { _id: subscriptionId, status: 'pending' },
+                { $set: { status: 'rejected', reviewed_by: reviewerId } },
+                { new: true, runValidators: true, session }
+            );
+            if (!subscription) {
+                const exists = await Subscription.findById(subscriptionId).session(session);
+                throw new ApiError(exists ? 409 : 404,
+                    exists ? 'Subscription is not pending' : 'Subscription not found');
+            }
+            await Notification.create([{
+                user: subscription.user,
+                type: 'subscription_rejected',
+                title: 'Yêu cầu thành viên chưa được duyệt',
+                message: 'Yêu cầu của bạn chưa được duyệt. Hãy liên hệ hỗ trợ nếu cần trợ giúp.',
+                link: '/membership'
+            }], { session });
+            rejected = subscription;
+        });
+    } finally {
+        await session.endSession();
     }
-    // return kết thúc hàm và trả subscription về nơi gọi.
-    return subscription;
+    return rejected;
 };

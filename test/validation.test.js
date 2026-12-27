@@ -39,7 +39,9 @@ test('profile and password change validators reject privilege fields and require
     assert.ok(authValidation.updateProfile.validate({ role: 'ADMIN' }).error);
     assert.ok(authValidation.changePassword.validate({ otp: '123', new_password: 'secure-password' }).error);
     assert.ok(authValidation.changePassword.validate({ otp: '123456', new_password: 'short' }).error);
-    assert.equal(authValidation.changePassword.validate({ otp: '123456', new_password: 'secure-password' }).error, undefined);
+    assert.equal(authValidation.changePassword.validate({
+        current_password: 'old-password', new_password: 'secure-password'
+    }).error, undefined);
 });
 
 // Kiểm thử auth DTO đầu vào: Refresh token đúng cấu trúc JWT và đăng ký chỉ chọn một tên.

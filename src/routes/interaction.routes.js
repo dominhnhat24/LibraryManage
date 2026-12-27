@@ -7,7 +7,7 @@ import { Router } from 'express';
 // Import { createComment, deleteComment, getComment, listComments, updateComment } từ ../controllers/interaction.controller.js để dùng trong module.
 import { createComment, deleteComment, getComment, listComments, updateComment } from '../controllers/interaction.controller.js';
 // Import { verifyToken } từ ../middlewares/auth.middleware.js để dùng trong module.
-import { verifyToken } from '../middlewares/auth.middleware.js';
+import { optionalAuth, verifyToken } from '../middlewares/auth.middleware.js';
 // Import { validateBody, validateParams, validateQuery } từ ../middlewares/validation.middleware.js để dùng trong module.
 import { validateBody, validateParams, validateQuery } from '../middlewares/validation.middleware.js';
 // Import { modelValidation } từ ../validations/model.validation.js để dùng trong module.
@@ -17,7 +17,7 @@ import { modelValidation } from '../validations/model.validation.js';
 const router = Router();
 // Gọi/thực thi router.get với các đối số để thực hiện thao tác: router.get('/books/:bookId/comments', validateParams(modelValidation.params
 router.get('/books/:bookId/comments', validateParams(modelValidation.params.book),
-    validateQuery(modelValidation.comment.list), listComments);
+    optionalAuth, validateQuery(modelValidation.comment.list), listComments);
 // Gọi/thực thi router.post với các đối số để thực hiện thao tác: router.post('/books/:bookId/comments', verifyToken, validateParams(modelVal
 router.post('/books/:bookId/comments', verifyToken, validateParams(modelValidation.params.book),
     validateBody(modelValidation.comment.create), createComment);

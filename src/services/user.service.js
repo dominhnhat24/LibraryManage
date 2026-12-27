@@ -17,6 +17,8 @@
         import Bookmark from '../models/bookmarks.js';
         // Import ReadingProgress từ ../models/reading-progress.model.js để dùng trong module.
         import ReadingProgress from '../models/reading-progress.model.js';
+        import ReadingEvent from '../models/reading-event.model.js';
+        import Notification from '../models/notification.model.js';
         // Import Subscription từ ../models/subscription.model.js để dùng trong module.
         import Subscription from '../models/subscription.model.js';
         // Import Report từ ../models/report.model.js để dùng trong module.
@@ -192,13 +194,13 @@
 
                     // Khai báo ownedBooks nhận giá trị từ await Book.find({ owner: userId }) .select('+file_key'). const giữ biến không gán lại; let cho phép cập nhật.
                     const ownedBooks = await Book.find({ owner: userId })
-                        .select('+file_key')
+                        .select('+file_key +cover_file_key')
                         .session(session)
                         .lean();
                     // Khai báo ownedBookIds nhận giá trị từ ownedBooks.map((book) => book._id). const giữ biến không gán lại; let cho phép cập nhật.
                     const ownedBookIds = ownedBooks.map((book) => book._id);
                     // Gọi/thực thi ownedBooks.map với các đối số để thực hiện thao tác: privateFileKeys = ownedBooks.map((book) => book.file_key).filter(Boolean)
-                    privateFileKeys = ownedBooks.map((book) => book.file_key).filter(Boolean);
+                    privateFileKeys = ownedBooks.flatMap((book) => [book.file_key, book.cover_file_key]).filter(Boolean);
 
                     // if chỉ chạy nhánh này khi điều kiện ownedBookIds.length > 0 đúng.
                     if (ownedBookIds.length > 0) {
@@ -215,10 +217,12 @@
                     await Bookmark.deleteMany(relatedBookFilter, { session });
                     // await chờ tác vụ bất đồng bộ xong trước bước sau: await ReadingProgress.deleteMany(relatedBookFilter, { session })
                     await ReadingProgress.deleteMany(relatedBookFilter, { session });
+                    await ReadingEvent.deleteMany(relatedBookFilter, { session });
                     // await chờ tác vụ bất đồng bộ xong trước bước sau: await Report.deleteMany({ user: userId }, { session })
                     await Report.deleteMany({ user: userId }, { session });
                     // await chờ tác vụ bất đồng bộ xong trước bước sau: await Subscription.deleteMany({ user: userId }, { session })
                     await Subscription.deleteMany({ user: userId }, { session });
+                    await Notification.deleteMany({ user: userId }, { session });
                     // await chờ tác vụ bất đồng bộ xong trước bước sau: await Subscription.updateMany( { reviewed_by: userId }, { $set: { reviewed_
                     await Subscription.updateMany(
                         { reviewed_by: userId },

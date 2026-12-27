@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 // Import { Check, ChevronRight, Crown, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } từ lucide-react để dùng trong giao diện.
-import { Check, ChevronRight, Crown, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, ChevronRight, Copy, Crown, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 // Import { Link, useNavigate } từ react-router-dom để dùng trong giao diện.
 import { Link, useNavigate } from 'react-router-dom';
 // Import { useAuth } từ ../auth/AuthContext để dùng trong giao diện.
@@ -66,6 +66,8 @@ export function MembershipPage() {
   const [error, setError] = useState('');
   // Biến [notice, setNotice] nhận giá trị từ useState(''). const không gán lại; let có thể cập nhật.
   const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [qrUnavailable, setQrUnavailable] = useState(false);
 
   // Gọi/thực thi useEffect với đối số để cập nhật logic/giao diện: useEffect(() => { if (authLoading) return; if (!user) { navigate('/login', { rep
   useEffect(() => {
@@ -90,13 +92,68 @@ export function MembershipPage() {
   }, [authLoading, navigate, user]);
 
   // Biến isPremium nhận giá trị từ user?.role === 'ADMIN' || Boolean(user?.is_premium). const không gán lại; let có thể cập nhật.
-  const isPremium = user?.role === 'ADMIN' || Boolean(user?.is_premium);
+  const isPremium = user?.role === 'ADMIN' || Boolean(user?.is_premium)
+    || (subscription?.status === 'active' && subscription.plan === 'premium_monthly');
   // Biến isVip nhận giá trị từ isPremium || Boolean(user?.is_vip). const không gán lại; let có thể cập nhật.
-  const isVip = isPremium || Boolean(user?.is_vip);
+  const isVip = isPremium || Boolean(user?.is_vip)
+    || (subscription?.status === 'active' && subscription.plan === 'vip_monthly');
   // Biến currentPlan nhận giá trị từ isPremium ? 'premium_monthly' : isVip ? 'vip_monthly' :. const không gán lại; let có thể cập nhật.
   const currentPlan = isPremium ? 'premium_monthly' : isVip ? 'vip_monthly' : 'free';
   // Biến pending nhận giá trị từ subscription?.status === 'pending'. const không gán lại; let có thể cập nhật.
   const pending = subscription?.status === 'pending';
+
+  useEffect(() => {
+    if (!pending) return;
+    let active = true;
+    let timer: number;
+    const pollSubscription = async () => {
+      try {
+        const latest = await fetchMySubscription();
+        if (!active) return;
+        setSubscription(latest);
+        if (latest?.status === 'active') setNotice('Thanh toán đã được xác nhận. Gói thành viên của bạn đã được kích hoạt.');
+        else if (latest?.status === 'rejected') setNotice('Yêu cầu thanh toán chưa được xác nhận. Vui lòng liên hệ quản trị viên để được hỗ trợ.');
+        if (latest?.status === 'pending') timer = window.setTimeout(pollSubscription, 10000);
+      } catch {
+        if (active) timer = window.setTimeout(pollSubscription, 15000);
+      }
+    };
+    timer = window.setTimeout(pollSubscription, 10000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [pending]);
+
+  const instructions = subscription?.payment_instructions;
+  const transferNote = instructions?.transfer_note ?? subscription?.transfer_note ?? '';
+  const bankAccount = instructions?.bank_account?.trim() ?? '';
+  const bankQrCode = instructions?.bank_qr_code?.trim() ?? '';
+  const paymentAmount = instructions?.amount_vnd ?? subscription?.amount_vnd ?? 0;
+  const qrUrl = bankAccount && bankQrCode && transferNote
+    ? (() => {
+      const url = new URL('https://vietqr.app/img');
+      url.searchParams.set('acc', bankAccount);
+      url.searchParams.set('bank', bankQrCode);
+      url.searchParams.set('amount', String(paymentAmount));
+      url.searchParams.set('des', transferNote);
+      url.searchParams.set('template', 'compact');
+      return url.toString();
+    })()
+    : '';
+
+  useEffect(() => { setQrUnavailable(false); }, [qrUrl]);
+
+  async function copyTransferNote() {
+    if (!transferNote) return;
+    try {
+      await navigator.clipboard.writeText(transferNote);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError('Không thể sao chép nội dung chuyển khoản trên thiết bị này.');
+    }
+  }
 
   /**
    * Hàm/thành phần choosePlan: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
@@ -146,7 +203,7 @@ export function MembershipPage() {
         </div>
         <section className="hb-membership-status" aria-live="polite">
           <Crown aria-hidden="true" size={38} strokeWidth={1.5} />
-          <div><strong>{statusTitle}</strong><p>{pending ? 'Hoàn tất chuyển khoản theo hướng dẫn để quản trị viên xác nhận.' : 'Nâng cấp để tận hưởng thêm quyền lợi khi đọc sách.'}</p></div>
+          <div><strong>{statusTitle}</strong><p>{pending ? 'Quét mã hoặc chuyển khoản theo thông tin bên dưới. Trạng thái sẽ tự cập nhật sau khi thanh toán được xác nhận.' : 'Nâng cấp để tận hưởng thêm quyền lợi khi đọc sách.'}</p></div>
           <ChevronRight aria-hidden="true" size={22} />
         </section>
       </div>
@@ -170,9 +227,9 @@ export function MembershipPage() {
           // Biến isSubmitting nhận giá trị từ selectedPlan !== null && submitting === selectedPlan. const không gán lại; let có thể cập nhật.
           const isSubmitting = selectedPlan !== null && submitting === selectedPlan;
           // Biến disabled nhận giá trị từ loading || pending || isSubmitting || (paid && (isCurre. const không gán lại; let có thể cập nhật.
-          const disabled = loading || pending || isSubmitting || (paid && (isCurrent || included));
+          const disabled = loading || pending || isSubmitting || (paid && included);
           // Biến buttonText nhận giá trị từ isCurrent ? 'Đang sử dụng' : included ? 'Đã bao gồm tro. const không gán lại; let có thể cập nhật.
-          const buttonText = isCurrent ? 'Đang sử dụng'
+          const buttonText = isCurrent ? 'Gia hạn gói'
             : included ? 'Đã bao gồm trong gói'
               : pending ? 'Đang chờ xác nhận'
                 : isSubmitting ? 'Đang tạo yêu cầu…'
@@ -195,13 +252,25 @@ export function MembershipPage() {
       </div>
 
       {pending && subscription && <section className="hb-membership-payment">
-        <div className="hb-membership-payment-heading"><Crown size={21} /><div><h2>Thông tin chuyển khoản</h2><p>Gói {subscription.plan === 'vip_monthly' ? 'VIP' : 'PREMIUM'} · đang chờ quản trị viên xác nhận</p></div></div>
-        <dl>
-          <div><dt>Số tiền</dt><dd>{(subscription.payment_instructions?.amount_vnd ?? subscription.amount_vnd).toLocaleString('vi-VN')} ₫</dd></div>
-          <div><dt>Nội dung chuyển khoản</dt><dd>{subscription.payment_instructions?.transfer_note ?? subscription.transfer_note}</dd></div>
-          <div><dt>Ngân hàng</dt><dd>{subscription.payment_instructions?.bank_name || 'Chưa cấu hình'}</dd></div>
-          <div><dt>Tài khoản nhận</dt><dd>{subscription.payment_instructions?.bank_account || 'Chưa cấu hình'}{subscription.payment_instructions?.bank_account_name ? ` · ${subscription.payment_instructions.bank_account_name}` : ''}</dd></div>
-        </dl>
+        <div className="hb-membership-payment-heading"><Crown size={21} /><div><h2>Thanh toán gói thành viên</h2><p>Gói {subscription.plan === 'vip_monthly' ? 'VIP' : 'PREMIUM'} · vui lòng chuyển đúng số tiền và nội dung</p></div></div>
+        <div className="hb-membership-payment-content">
+          <div className="hb-membership-qr" aria-label="Mã QR thanh toán">
+            {qrUrl && !qrUnavailable
+              ? <img src={qrUrl} alt={`Mã QR chuyển ${paymentAmount.toLocaleString('vi-VN')} đồng đến tài khoản ${bankAccount}`} onError={() => setQrUnavailable(true)} />
+              : <div className="hb-membership-qr-fallback"><Crown size={28} /><strong>Chưa thể tạo mã QR</strong><span>Vui lòng dùng thông tin chuyển khoản bên cạnh.</span></div>}
+            <p>Quét bằng ứng dụng ngân hàng</p>
+          </div>
+          <div className="hb-membership-payment-details">
+            <div className="hb-membership-payment-amount"><span>Số tiền cần thanh toán</span><strong>{paymentAmount.toLocaleString('vi-VN')} ₫</strong></div>
+            <dl>
+              <div><dt>Nội dung chuyển khoản</dt><dd className="hb-membership-transfer-note"><span>{transferNote}</span><button type="button" onClick={() => void copyTransferNote()} aria-label="Sao chép nội dung chuyển khoản">{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? 'Đã sao chép' : 'Sao chép'}</button></dd></div>
+              <div><dt>Ngân hàng</dt><dd>{instructions?.bank_name || 'Chưa cấu hình'}</dd></div>
+              <div><dt>Tài khoản nhận</dt><dd>{bankAccount || 'Chưa cấu hình'}</dd></div>
+              <div><dt>Chủ tài khoản</dt><dd>{instructions?.bank_account_name || 'Chưa cấu hình'}</dd></div>
+            </dl>
+            <p className="hb-membership-payment-hint">Giữ nguyên nội dung chuyển khoản để giao dịch được ghép đúng với tài khoản của bạn.</p>
+          </div>
+        </div>
       </section>}
 
       {loading && <p className="hb-membership-loading">Đang tải trạng thái thành viên…</p>}

@@ -2,8 +2,6 @@
 /**
  * Tệp src/utils/book-reader-mode.js: cung cấp tiện ích tái sử dụng. Chú thích hàm nêu đầu vào, kết quả và lời gọi tiếp để theo dõi luồng.
  */
-const SUPPORTED_READER_FORMATS = new Set(['PDF', 'EPUB']);
-
 // Choose the reader from actual available content plus its stored file metadata.
 // EPUB is recognized as a source format but the current web app has no EPUB reader.
 /**
@@ -22,10 +20,10 @@ export const resolveBookReaderMode = ({ file_format, file_key, hasReadableChapte
     const format = String(file_format || '').trim().toUpperCase();
     // if chỉ chạy nhánh này khi điều kiện format === 'PDF' đúng.
     if (format === 'PDF') return 'pdf';
+    if (['MP3', 'M4A'].includes(format)) return 'audio';
+    if (['MP4', 'WEBM'].includes(format)) return 'video';
     // if chỉ chạy nhánh này khi điều kiện format === 'EPUB' đúng.
     if (format === 'EPUB') return 'unsupported';
-    // if chỉ chạy nhánh này khi điều kiện SUPPORTED_READER_FORMATS.has(format) đúng.
-    if (SUPPORTED_READER_FORMATS.has(format)) return 'unsupported';
     // return kết thúc hàm và trả 'unavailable' về nơi gọi.
     return 'unavailable';
 };

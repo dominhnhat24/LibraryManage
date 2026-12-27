@@ -12,7 +12,7 @@ export type BookAccess = 'free' | 'premium' | 'vip';
 // Kiểu BookStatus mô tả hình dạng dữ liệu để TypeScript kiểm tra lúc biên dịch.
 export type BookStatus = 'draft' | 'published';
 // Kiểu BookReaderMode mô tả hình dạng dữ liệu để TypeScript kiểm tra lúc biên dịch.
-export type BookReaderMode = 'chapters' | 'pdf' | 'unsupported' | 'unavailable';
+export type BookReaderMode = 'chapters' | 'pdf' | 'audio' | 'video' | 'unsupported' | 'unavailable';
 
 // Interface User quy định các trường và kiểu dữ liệu mà object/thành phần cần tuân theo.
 export interface User {
@@ -69,6 +69,7 @@ export interface ReadingProgress {
   chapters_since_ad: number;
   total_chapter_reads: number;
   completed_chapter_count?: number;
+  completed_chapter_ids?: string[];
   completed_chapters_since_ad?: number;
   last_read_chapter?: string | { _id?: string; id?: string; title?: string; slug?: string; chapter_number?: number; access_level?: BookAccess };
   createdAt: string;
@@ -98,6 +99,7 @@ export interface Subscription {
     amount_vnd?: number;
     transfer_note?: string;
     bank_name?: string | null;
+    bank_qr_code?: string | null;
     bank_account?: string | null;
     bank_account_name?: string | null;
   };
@@ -117,6 +119,16 @@ export interface Report {
   user?: string | UserReference | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ReaderNotification {
+  _id: string;
+  type: 'subscription_approved' | 'subscription_rejected' | 'system';
+  title: string;
+  message: string;
+  link: string;
+  read_at: string | null;
+  createdAt: string;
 }
 
 // Interface Book quy định các trường và kiểu dữ liệu mà object/thành phần cần tuân theo.

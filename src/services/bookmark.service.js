@@ -35,7 +35,20 @@ export const createBookmark = async (userId, data) => {
         throw new ApiError(404, 'Chapter not found in this book');
     }
     // return kết thúc hàm và trả Bookmark.create({ ...data, user: userId }) về nơi gọi.
-    return Bookmark.create({ ...data, user: userId });
+    try {
+        return await Bookmark.findOneAndUpdate(
+        { user: userId, book: data.book },
+        { $set: { chapter: data.chapter } },
+        { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+        );
+    } catch (error) {
+        if (error?.code !== 11000) throw error;
+        return Bookmark.findOneAndUpdate(
+            { user: userId, book: data.book },
+            { $set: { chapter: data.chapter } },
+            { new: true, runValidators: true }
+        );
+    }
 };
 
 // Hàm getAllBookmarks: Chỉ liệt kê bookmark của user hiện tại, phân trang và populate sách/chương.

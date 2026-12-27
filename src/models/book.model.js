@@ -4,6 +4,7 @@
  * Tệp src/models/book.model.js: định nghĩa cấu trúc dữ liệu MongoDB. Chú thích hàm nêu đầu vào, kết quả và lời gọi tiếp để theo dõi luồng.
  */
 import mongoose from 'mongoose';
+import { BOOK_CATEGORIES } from '../constants/book-categories.js';
 
 // Khai báo bookSchema nhận giá trị từ new mongoose.Schema({ title: { type: String, required: . const giữ biến không gán lại; let cho phép cập nhật.
 const bookSchema = new mongoose.Schema({
@@ -14,7 +15,7 @@ const bookSchema = new mongoose.Schema({
     // Trường author_name lưu { type: String, required: true, trim: true, maxlength:  làm giá trị trong object.
     author_name: { type: String, required: true, trim: true, maxlength: 120 },
     // Trường category lưu { type: String, enum: ['ebook', 'Science', 'Programming làm giá trị trong object.
-    category: { type: String, enum: ['ebook', 'Science', 'Programming', 'Database', 'audiobook', 'comic', 'webnovel', 'software_engineering', 'computer_science', 'backend', 'frontend', 'database', 'programming', 'mobile', 'other', 'Technology'], required: true },
+    category: { type: String, enum: BOOK_CATEGORIES, required: true },
     // Trường genre lưu { type: String, enum: ['van_hoc_viet_nam', 'truyen_ngan làm giá trị trong object.
     genre: { type: String, enum: ['van_hoc_viet_nam', 'truyen_ngan_viet_nam', 'tho_viet_nam', 'van_hoc_dan_gian', 'van_hoc_the_gioi', 'kinh_doanh', 'phat_trien_ban_than', 'tam_ly_hoc', 'lich_su', 'khoa_hoc'], default: 'van_hoc_viet_nam', index: true },
     // Trường publication_year lưu { type: Number, min: 1, max: 3000, default: null } làm giá trị trong object.

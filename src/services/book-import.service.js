@@ -8,8 +8,12 @@ import { createHash, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 // Import Book từ ../models/book.model.js để dùng trong module.
 import Book from '../models/book.model.js';
+import { createUniqueSlug } from '../utils/slugify.util.js';
 // Import Chapter từ ../models/chapter.model.js để dùng trong module.
 import Chapter from '../models/chapter.model.js';
+import Bookmark from '../models/bookmarks.js';
+import ReadingProgress from '../models/reading-progress.model.js';
+import ReadingEvent from '../models/reading-event.model.js';
 // Import BookImportJob từ ../models/book-import-job.model.js để dùng trong module.
 import BookImportJob from '../models/book-import-job.model.js';
 // Import ApiError từ ../utils/api-error.js để dùng trong module.
@@ -1025,11 +1029,12 @@ export const rebuildWikisourceChapters = async ({ pageTitle, bookId, genre = 'va
         throw new ApiError(422, 'Nguồn không tạo được các trang đọc hợp lệ dưới giới hạn 14.000 ký tự');
     }
     // Khai báo existing nhận giá trị từ await Chapter.find({ book_id: bookId }).select('content. const giữ biến không gán lại; let cho phép cập nhật.
-    const existing = await Chapter.find({ book_id: bookId }).select('content').lean();
+    const existing = await Chapter.find({ book_id: bookId }).select('_id chapter_number content').lean();
     // Khai báo oldLength nhận giá trị từ existing.reduce((sum, page) => sum + String(page.conten. const giữ biến không gán lại; let cho phép cập nhật.
     const oldLength = existing.reduce((sum, page) => sum + String(page.content || '').length, 0);
     // Khai báo newLength nhận giá trị từ pages.reduce((sum, page) => sum + page.content.length, . const giữ biến không gán lại; let cho phép cập nhật.
     const newLength = pages.reduce((sum, page) => sum + page.content.length, 0);
+    const removedChapterIds = existing.filter((chapter) => chapter.chapter_number > pages.length).map((chapter) => chapter._id);
     // if chỉ chạy nhánh này khi điều kiện oldLength && newLength < oldLength * 0.85 đúng.
     if (oldLength && newLength < oldLength * 0.85) {
         // throw phát sinh lỗi để middleware tầng trên chuẩn hóa phản hồi.
@@ -1041,23 +1046,27 @@ export const rebuildWikisourceChapters = async ({ pageTitle, bookId, genre = 'va
     try {
         // await chờ tác vụ bất đồng bộ xong trước bước sau: await session.withTransaction(async () => { await Chapter.deleteMany({ book
         await session.withTransaction(async () => {
-            // await chờ tác vụ bất đồng bộ xong trước bước sau: await Chapter.deleteMany({ book_id: bookId }, { session })
-            await Chapter.deleteMany({ book_id: bookId }, { session });
-            // await chờ tác vụ bất đồng bộ xong trước bước sau: await Chapter.insertMany(pages.map((page, index) => ({ book_id: bookId, tit
-            await Chapter.insertMany(pages.map((page, index) => ({
-                // Trường book_id lưu bookId làm giá trị trong object.
-                book_id: bookId,
-                // Trường title lưu String(page.title || `${candidate.title} · Phần ${index làm giá trị trong object.
-                title: String(page.title || `${candidate.title} · Phần ${index + 1}`).slice(0, 200),
-                // Trường slug lưu `vi-ws-${bookId}-${index + 1}` làm giá trị trong object.
-                slug: `vi-ws-${bookId}-${index + 1}`,
-                // Trường content lưu String(page.content || '').slice(0, 199000) làm giá trị trong object.
-                content: String(page.content || '').slice(0, 199000),
-                // Trường chapter_number lưu index + 1 làm giá trị trong object.
-                chapter_number: index + 1,
-                // Trường access_level lưu 'free' làm giá trị trong object.
-                access_level: 'free'
+            await Chapter.bulkWrite(pages.map((page, index) => ({
+                updateOne: {
+                    filter: { book_id: bookId, chapter_number: index + 1 },
+                    update: { $set: {
+                        title: String(page.title || `${candidate.title} · Phần ${index + 1}`).slice(0, 200),
+                        slug: `vi-ws-${bookId}-${index + 1}`,
+                        content: String(page.content || '').slice(0, 199000),
+                        access_level: 'free'
+                    } },
+                    upsert: true
+                }
             })), { ordered: true, session });
+            if (removedChapterIds.length) {
+                await Bookmark.deleteMany({ chapter: { $in: removedChapterIds } }, { session });
+                await ReadingEvent.deleteMany({ chapter: { $in: removedChapterIds } }, { session });
+                await ReadingProgress.updateMany({ book: bookId }, { $pull: { completed_chapter_ids: { $in: removedChapterIds } } }, { session });
+                await ReadingProgress.updateMany({ book: bookId }, [{ $set: {
+                    completed_chapter_count: { $size: { $ifNull: ['$completed_chapter_ids', []] } }
+                } }], { session });
+                await Chapter.deleteMany({ _id: { $in: removedChapterIds }, book_id: bookId }, { session });
+            }
         });
     } finally { await session.endSession(); }
     // return kết thúc hàm và trả { total: pages.length, oldLength, newLength, maxPageCharacters: Math.max(.. về nơi gọi.
@@ -1074,10 +1083,12 @@ const saveImportState = async (job, values) => {
     // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc giải phóng tài nguyên.
     try {
         // await chờ tác vụ bất đồng bộ xong trước bước sau: await BookImportJob.updateOne({ _id: job.jobId, lock_token: job.lockToken }
-        await BookImportJob.updateOne({ _id: job.jobId, lock_token: job.lockToken }, { $set: values });
+        const result = await BookImportJob.updateOne(
+            { _id: job.jobId, lock_token: job.lockToken }, { $set: values }
+        );
+        if (result.matchedCount !== 1) throw new ApiError(409, 'Phiên nhập sách đã hết hạn hoặc đã được nhận bởi tác vụ khác');
     } catch (error) {
-        // Gọi/thực thi console.error với các đối số để thực hiện thao tác: console.error(`Book import state update failed for ${job.jobId}: ${error.me
-        console.error(`Book import state update failed for ${job.jobId}: ${error.message}`);
+        throw new Error(`Không thể lưu trạng thái nhập sách: ${error.message}`, { cause: error });
     }
 };
 
@@ -1169,6 +1180,7 @@ export const importWikisourceBook = async ({ pageTitle, ownerId, confirmLicense,
             _id: bookId,
             // Trường title lưu candidate.title làm giá trị trong object.
             title: candidate.title,
+            slug: await createUniqueSlug(Book, candidate.title),
             // Trường author_name lưu candidate.author làm giá trị trong object.
             author_name: candidate.author,
             // Trường category lưu 'ebook' làm giá trị trong object.
@@ -1247,6 +1259,7 @@ export const importWikisourceBook = async ({ pageTitle, ownerId, confirmLicense,
             // await chờ tác vụ bất đồng bộ xong trước bước sau: await Promise.allSettled([ removePrivateBookFile(ebookKey), removePrivateBo
             await Promise.allSettled([
                 removePrivateBookFile(ebookKey), removePrivateBookFile(coverKey),
+                createdBookId ? Chapter.deleteMany({ book_id: createdBookId }) : Promise.resolve(),
                 createdBookId ? Book.deleteOne({ _id: createdBookId }) : Promise.resolve()
             ]);
             // Khai báo safeError nhận giá trị từ error instanceof ApiError ? error.message : 'Import thấ. const giữ biến không gán lại; let cho phép cập nhật.

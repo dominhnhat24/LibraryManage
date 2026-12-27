@@ -186,10 +186,12 @@ test('reading history uses real page boundaries for empty, single, 10, 11, and o
     const originalFind = ReadingProgress.find;
     const originalCount = ReadingProgress.countDocuments;
     const originalEventFindOne = ReadingEvent.findOne;
+    const originalEventAggregate = ReadingEvent.aggregate;
     let recordCount = 0;
     let requestedOffset = 0;
     let requestedLimit = 0;
     let progressQuery;
+    let readEventCount = 0;
     ReadingProgress.find = (query) => {
         progressQuery = query;
         return ({
@@ -199,7 +201,7 @@ test('reading history uses real page boundaries for empty, single, 10, 11, and o
         limit(value) { requestedLimit = value; return this; },
         lean() {
             return Promise.resolve(Array.from({ length: recordCount }, (_, index) => ({
-                _id: `progress-${index + 1}`, updatedAt: new Date(index),
+                _id: `progress-${index + 1}`, updatedAt: new Date(index), total_chapter_reads: 0,
                 book: { _id: `book-${index + 1}`, title: `Book ${index + 1}` }
             })).slice(requestedOffset, requestedOffset + requestedLimit));
         }
@@ -209,6 +211,10 @@ test('reading history uses real page boundaries for empty, single, 10, 11, and o
     ReadingEvent.findOne = () => ({
         sort() { return this; }, populate() { return this; }, lean: async () => null
     });
+    ReadingEvent.aggregate = async (pipeline) => {
+        assert.deepEqual(pipeline[0].$match.action, { $in: ['chapter', 'chapter_open'] });
+        return readEventCount ? [{ _id: 'book-1', count: readEventCount }] : [];
+    };
     try {
         for (const [total, expectedPages, expectedLastPageRows] of [
             [0, 0, 0], [1, 1, 1], [10, 1, 10], [11, 2, 1], [25, 3, 5]
@@ -225,7 +231,12 @@ test('reading history uses real page boundaries for empty, single, 10, 11, and o
                 assert.equal(lastPage.pagination.page, expectedPages);
             }
         }
+        recordCount = 1;
+        readEventCount = 3;
+        const legacyOpenCount = await getAllReadingProgress('user-1', { page: 1, limit: 10 });
+        assert.equal(legacyOpenCount.progress[0].total_chapter_reads, 3);
         recordCount = 25;
+        readEventCount = 0;
         const legacyLargePage = await getAllReadingProgress('user-1', { page: 1, limit: 100 });
         assert.equal(requestedLimit, 50);
         assert.equal(legacyLargePage.progress.length, 25);
@@ -234,12 +245,17 @@ test('reading history uses real page boundaries for empty, single, 10, 11, and o
         ReadingProgress.find = originalFind;
         ReadingProgress.countDocuments = originalCount;
         ReadingEvent.findOne = originalEventFindOne;
+        ReadingEvent.aggregate = originalEventAggregate;
     }
 });
 
 test('book reader mode follows readable chapter content and stored source metadata', () => {
     assert.equal(resolveBookReaderMode({ file_format: 'PDF', file_key: 'source.pdf', hasReadableChapters: true }), 'chapters');
     assert.equal(resolveBookReaderMode({ file_format: 'PDF', file_key: 'source.pdf', hasReadableChapters: false }), 'pdf');
+    assert.equal(resolveBookReaderMode({ file_format: 'MP3', file_key: 'source.mp3', hasReadableChapters: false }), 'audio');
+    assert.equal(resolveBookReaderMode({ file_format: 'M4A', file_key: 'source.m4a', hasReadableChapters: false }), 'audio');
+    assert.equal(resolveBookReaderMode({ file_format: 'MP4', file_key: 'source.mp4', hasReadableChapters: false }), 'video');
+    assert.equal(resolveBookReaderMode({ file_format: 'WEBM', file_key: 'source.webm', hasReadableChapters: false }), 'video');
     assert.equal(resolveBookReaderMode({ file_format: 'EPUB', file_key: 'source.epub', hasReadableChapters: false }), 'unsupported');
     assert.equal(resolveBookReaderMode({ file_format: 'TXT', file_key: null, hasReadableChapters: false }), 'unavailable');
 });
@@ -251,10 +267,12 @@ test('chapter completion increments progress once and retries do not count twice
     const originalEventCreate = ReadingEvent.create;
     let updateFilter;
     let updatePipeline;
+    let updateOptions;
     let eventCount = 0;
-    ReadingProgress.findOneAndUpdate = async (filter, pipeline) => {
+    ReadingProgress.findOneAndUpdate = async (filter, pipeline, options) => {
         updateFilter = filter;
         updatePipeline = pipeline;
+        updateOptions = options;
         return { completed_chapter_count: 1, completed_chapters_since_ad: 1 };
     };
     ReadingProgress.findOne = async () => null;
@@ -265,6 +283,7 @@ test('chapter completion increments progress once and retries do not count twice
         assert.equal(result.newly_completed, true);
         assert.equal(result.completed_chapter_count, 1);
         assert.equal(result.ad_eligibility_due, false);
+        assert.equal(updateOptions.updatePipeline, true);
         assert.deepEqual(updateFilter.completed_chapter_ids, { $ne: 'chapter-1' });
         assert.equal(typeof updatePipeline[0].$set.completed_chapter_ids.$setUnion, 'object');
         await new Promise((resolve) => setImmediate(resolve));
@@ -297,15 +316,22 @@ test('chapter-open events are distinct from completion and idempotent within the
     let eventAlreadyExists = false;
     ReadingProgress.updateOne = async (...args) => { calls.push(['progress', ...args]); return {}; };
     ReadingEvent.exists = async () => eventAlreadyExists;
-    ReadingEvent.updateOne = async (...args) => { calls.push(['event', ...args]); eventAlreadyExists = true; return {}; };
+    ReadingEvent.updateOne = async (...args) => {
+        calls.push(['event', ...args]);
+        eventAlreadyExists = true;
+        return { upsertedCount: 1 };
+    };
     try {
         const at = new Date('2026-10-29T10:00:00.000Z');
         assert.equal(await recordReadingOpen('user-1', 'book-1', 'chapter-1', 'chapter_open', at), true);
         assert.equal(await recordReadingOpen('user-1', 'book-1', 'chapter-1', 'chapter_open', at), true);
-        assert.equal(calls.filter(([kind]) => kind === 'progress').length, 2);
+        const progressWrites = calls.filter(([kind]) => kind === 'progress');
+        assert.equal(progressWrites.length, 3);
+        assert.deepEqual(progressWrites[1][2], { $inc: { total_chapter_reads: 1 } });
         const openWrites = calls.filter(([kind]) => kind === 'event');
         assert.equal(openWrites.length, 1);
         assert.equal(openWrites[0][2].$setOnInsert.action, 'chapter_open');
+        assert.equal(progressWrites.filter(([, , update]) => update.$inc?.total_chapter_reads).length, 1);
         assert.equal(await recordReadingOpen(null, 'book-1'), false);
     } finally {
         ReadingProgress.updateOne = originalProgressUpdate;

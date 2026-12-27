@@ -122,6 +122,8 @@ export const uploadBookFile = asyncHandler(async (req, res) => {
         book.file_key = privateFile.file_key;
         // Gọi/thực thi biểu thức để thực hiện thao tác: book.file_original_name = privateFile.original_name
         book.file_original_name = privateFile.original_name;
+        book.file_format = req.file.originalname.split('.').pop()?.toUpperCase() || null;
+        book.file_size = privateFile.size;
         // await chờ tác vụ bất đồng bộ xong trước bước sau: await book.save()
         await book.save();
     } catch (error) {
@@ -131,7 +133,10 @@ export const uploadBookFile = asyncHandler(async (req, res) => {
         throw error;
     }
     // if chỉ chạy nhánh này khi điều kiện previousFileKey đúng.
-    if (previousFileKey) await removePrivateBookFile(previousFileKey);
+    if (previousFileKey) {
+        try { await removePrivateBookFile(previousFileKey); }
+        catch (error) { console.error('Could not remove replaced private book file:', error?.message || error); }
+    }
     // return kết thúc hàm và trả res.json({ status: 'success', message: 'Book file uploaded to private stora về nơi gọi.
     return res.json({
         // Trường status lưu 'success' làm giá trị trong object.
@@ -139,7 +144,7 @@ export const uploadBookFile = asyncHandler(async (req, res) => {
         // Trường message lưu 'Book file uploaded to private storage' làm giá trị trong object.
         message: 'Book file uploaded to private storage',
         // Trường data lưu { book_id: book.id, original_name: book.file_original_n làm giá trị trong object.
-        data: { book_id: book.id, original_name: book.file_original_name }
+        data: { book_id: book.id, original_name: book.file_original_name, file_format: book.file_format, file_size: book.file_size }
     });
 });
 

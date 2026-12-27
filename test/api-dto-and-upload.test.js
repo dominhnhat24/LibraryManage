@@ -52,7 +52,10 @@ test('resource DTOs exclude internal fields and safely map populated references'
     });
     const comment = toCommentDto({ _id: 'm1', user: owner, body: 'Good', password_hash: 'secret' });
     const bookmark = toBookmarkDto({ _id: 'k1', user: owner, book: { _id: 'b1', title: 'Book' } });
-    const progress = toReadingProgressDto({ _id: 'p1', user: owner, book: { _id: 'b1', title: 'Book' } });
+    const progress = toReadingProgressDto({
+        _id: 'p1', user: owner, book: { _id: 'b1', title: 'Book' },
+        completed_chapter_ids: ['c1'], completed_chapter_count: 1
+    });
     const report = toReportDto({ _id: 'r1', user: owner, subject: 'Help', password_hash: 'secret' });
 
     for (const dto of [book, chapter, subscription, comment, bookmark, progress, report]) {
@@ -66,6 +69,7 @@ test('resource DTOs exclude internal fields and safely map populated references'
     assert.equal(subscription.user.password_hash, undefined);
     assert.equal(bookmark.user, undefined);
     assert.equal(progress.user, undefined);
+    assert.deepEqual(progress.completed_chapter_ids, ['c1']);
 });
 
 // Kiểm thử file upload: Chỉ chấp nhận MIME, danh mục và magic bytes cùng khớp nhau.

@@ -11,9 +11,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 // Import { ReaderShell } từ ../components/ReaderShell để dùng trong giao diện.
 import { ReaderShell } from '../components/ReaderShell';
+import { Book3D } from '../components/Book3D';
 // Import { createBookComment, deleteBookComment, errorMessage, fetchBookComments, fetchPu từ ../api/client để dùng trong giao diện.
 import {
-  createBookComment, deleteBookComment, errorMessage, fetchBookComments, fetchPublicBook, streamPublicBook,
+  createBookComment, deleteBookComment, deleteReaderBookmark, errorMessage, fetchBookComments, fetchPublicBook, streamPublicBook,
   fetchReadableChapters, fetchReaderBookmarks, readBookChapter, saveReaderBookmark, updateBookComment,
 } from '../api/client';
 // Import type { Bookmark as BookmarkType, Book, Chapter, Comment, PaginationData, ReadCha từ ../types để dùng trong giao diện.
@@ -45,6 +46,7 @@ export function ReaderBookPage() {
   const [error, setError] = useState('');
   // Biến [comments, setComments] nhận giá trị từ useState<Comment[]>([]). const không gán lại; let có thể cập nhật.
   const [comments, setComments] = useState<Comment[]>([]);
+  const [myComment, setMyComment] = useState<Comment | null>(null);
   // Biến [commentPage, setCommentPage] nhận giá trị từ useState(1). const không gán lại; let có thể cập nhật.
   const [commentPage, setCommentPage] = useState(1);
   // Biến [commentPagination, setCommentPagin nhận giá trị từ useState<PaginationData | null>(null). const không gán lại; let có thể cập nhật.
@@ -85,10 +87,9 @@ export function ReaderBookPage() {
   const [savedBookmarks, setSavedBookmarks] = useState<BookmarkType[]>([]);
   // Biến [savingBookmark, setSavingBookmark] nhận giá trị từ useState(false). const không gán lại; let có thể cập nhật.
   const [savingBookmark, setSavingBookmark] = useState(false);
-  // Biến [pdfUrl, setPdfUrl] nhận giá trị từ useState(''). const không gán lại; let có thể cập nhật.
-  const [pdfUrl, setPdfUrl] = useState('');
-  // Biến [pdfLoading, setPdfLoading] nhận giá trị từ useState(false). const không gán lại; let có thể cập nhật.
-  const [pdfLoading, setPdfLoading] = useState(false);
+  const [fileUrl, setFileUrl] = useState('');
+  const [fileLoading, setFileLoading] = useState(false);
+  const [fileNotice, setFileNotice] = useState('');
 
   // Gọi/thực thi useEffect với đối số để cập nhật logic/giao diện: useEffect(() => { if (previousBookIdRef.current === bookId) return; previousBook
   useEffect(() => {
@@ -104,6 +105,7 @@ export function ReaderBookPage() {
     setError('');
     // Gọi/thực thi setComments với đối số để cập nhật logic/giao diện: setComments([])
     setComments([]);
+    setMyComment(null);
     // Gọi/thực thi setCommentPage với đối số để cập nhật logic/giao diện: setCommentPage(1)
     setCommentPage(1);
     // Gọi/thực thi setCommentPagination với đối số để cập nhật logic/giao diện: setCommentPagination(null)
@@ -132,12 +134,11 @@ export function ReaderBookPage() {
     setActiveChapter(null);
     // Gọi/thực thi setSavedBookmarks với đối số để cập nhật logic/giao diện: setSavedBookmarks([])
     setSavedBookmarks([]);
-    // Gọi/thực thi setPdfUrl với đối số để cập nhật logic/giao diện: setPdfUrl('')
-    setPdfUrl('');
+    setFileUrl('');
+    setFileNotice('');
   }, [bookId]);
 
-  // Gọi/thực thi useEffect với đối số để cập nhật logic/giao diện: useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl])
-  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
+  useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
 
   // Gọi/thực thi useEffect với đối số để cập nhật logic/giao diện: useEffect(() => { let active = true; setLoadingBook(true); setError(''); fetchPu
   useEffect(() => {
@@ -216,6 +217,7 @@ export function ReaderBookPage() {
         if (!active || previousBookIdRef.current !== bookId) return;
         // Gọi/thực thi setComments với đối số để cập nhật logic/giao diện: setComments((current) => commentPage === 1 ? result.comments : [...current, ...r
         setComments((current) => commentPage === 1 ? result.comments : [...current, ...result.comments]);
+        setMyComment(result.myComment);
         // Gọi/thực thi setCommentPagination với đối số để cập nhật logic/giao diện: setCommentPagination(result.pagination)
         setCommentPagination(result.pagination);
       })
@@ -223,14 +225,12 @@ export function ReaderBookPage() {
       .finally(() => { if (active) setCommentsLoading(false); });
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: () => { active = false; }.
     return () => { active = false; };
-  }, [bookId, commentPage, commentRetryKey]);
+  }, [bookId, commentPage, commentRetryKey, user]);
 
   // Biến bookDescription nhận giá trị từ cleanBookDescription(book?.description). const không gán lại; let có thể cập nhật.
   const bookDescription = cleanBookDescription(book?.description);
-  // Biến currentUserId nhận giá trị từ user?._id ?? user?.id. const không gán lại; let có thể cập nhật.
   const currentUserId = user?._id ?? user?.id;
-  // Biến myComment nhận giá trị từ comments.find((comment) => referenceId(comment.user) ==. const không gán lại; let có thể cập nhật.
-  const myComment = comments.find((comment) => referenceId(comment.user) === currentUserId);
+  // Biến currentUserId nhận giá trị từ user?._id ?? user?.id. const không gán lại; let có thể cập nhật.
   // Biến activeChapterId nhận giá trị từ activeChapter?.chapter.id. const không gán lại; let có thể cập nhật.
   const activeChapterId = activeChapter?.chapter.id;
   // Biến savedBookmark nhận giá trị từ savedBookmarks.find((bookmark) => { const bookRef = boo. const không gán lại; let có thể cập nhật.
@@ -343,6 +343,32 @@ function extractId(item: any): string {
     }
   }
 
+  async function toggleBookBookmark() {
+    if (!user) {
+      navigate('/login', { state: { from: `/books/${encodeURIComponent(bookId)}` } });
+      return;
+    }
+    const chapter = chapters[0];
+    if (!savedBookmark && !chapter) return;
+    setSavingBookmark(true);
+    setChapterError('');
+    try {
+      if (savedBookmark) {
+        await deleteReaderBookmark(savedBookmark._id);
+        setSavedBookmarks((current) => current.filter((bookmark) => bookmark._id !== savedBookmark._id));
+      } else {
+        const saved = await saveReaderBookmark(bookId, chapter!._id);
+        setSavedBookmarks((current) => current.some((bookmark) => bookmark._id === saved._id)
+          ? current.map((bookmark) => bookmark._id === saved._id ? saved : bookmark)
+          : [...current, saved]);
+      }
+    } catch (bookmarkError: unknown) {
+      setChapterError(errorMessage(bookmarkError));
+    } finally {
+      setSavingBookmark(false);
+    }
+  }
+
   // Hàm saveComment: Tạo hoặc cập nhật đánh giá của người đọc theo quyền sở hữu do backend xác thực.
   /**
    * Hàm/thành phần saveComment: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
@@ -387,6 +413,7 @@ function extractId(item: any): string {
       setComments((current) => targetComment
         ? current.map((comment) => comment._id === saved._id ? saved : comment)
         : [saved, ...current]);
+      if (!targetComment || myComment?._id === targetComment._id) setMyComment(saved);
       // Gọi/thực thi setEditingComment với đối số để cập nhật logic/giao diện: setEditingComment(null)
       setEditingComment(null);
       // Gọi/thực thi setCommentBody với đối số để cập nhật logic/giao diện: setCommentBody('')
@@ -422,6 +449,7 @@ function extractId(item: any): string {
       await deleteBookComment(comment._id);
       // Gọi/thực thi setComments với đối số để cập nhật logic/giao diện: setComments((current) => current.filter((item) => item._id !== comment._id))
       setComments((current) => current.filter((item) => item._id !== comment._id));
+      if (myComment?._id === comment._id) setMyComment(null);
       // Gọi/thực thi setCommentNotice với đối số để cập nhật logic/giao diện: setCommentNotice('Đã xóa đánh giá.')
       setCommentNotice('Đã xóa đánh giá.');
       // if chỉ chạy nhánh này khi điều kiện editingComment?._id === comment._id đúng.
@@ -442,27 +470,54 @@ function extractId(item: any): string {
    * Hàm/thành phần openReader: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
    * Tham số/props: không có tham số.
    * Kết quả: trả giá trị hoặc giao diện cho thành phần/nơi gọi.
-   * Gọi tiếp: setPdfLoading, setChapterError, streamPublicBook, setPdfUrl, createObjectURL, errorMessage, navigate, encodeURIComponent.
+   * Gọi tiếp: setFileLoading, setChapterError, streamPublicBook, setFileUrl, createObjectURL, errorMessage, navigate, encodeURIComponent.
    */
   async function openReader() {
     // if chỉ chạy nhánh này khi điều kiện loadingAuth đúng.
     if (loadingAuth) return;
-    // if chỉ chạy nhánh này khi điều kiện book?.reader_mode === 'pdf' đúng.
-    if (book?.reader_mode === 'pdf') {
-      // Gọi/thực thi setPdfLoading với đối số để cập nhật logic/giao diện: setPdfLoading(true)
-      setPdfLoading(true);
+    if (book?.reader_mode === 'unsupported') {
+      setFileLoading(true);
+      setChapterError('');
+      setFileNotice('');
+      try {
+        const blob = await streamPublicBook(book._id);
+        if (!blob.size || !['application/epub+zip', 'application/zip', 'application/octet-stream'].includes(blob.type)) {
+          throw new Error('Tệp EPUB không hợp lệ hoặc đang rỗng.');
+        }
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        const safeTitle = book.title.replace(/[^\p{L}\p{N}._ -]/gu, '').trim() || 'HarveyBook';
+        anchor.href = url;
+        anchor.download = `${safeTitle}.epub`;
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setFileNotice('Đã tải tệp EPUB. Trình đọc EPUB trực tiếp chưa được hỗ trợ.');
+      } catch (downloadError: unknown) {
+        setChapterError(errorMessage(downloadError));
+      } finally {
+        setFileLoading(false);
+      }
+      return;
+    }
+    if (book?.reader_mode === 'pdf' || book?.reader_mode === 'audio' || book?.reader_mode === 'video') {
+      setFileLoading(true);
       // Gọi/thực thi setChapterError với đối số để cập nhật logic/giao diện: setChapterError('')
       setChapterError('');
+      setFileNotice('');
       // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc dọn trạng thái.
       try {
-        // Biến blob nhận giá trị từ await streamPublicBook(book._id). const không gán lại; let có thể cập nhật.
         const blob = await streamPublicBook(book._id);
-        // Gọi/thực thi setPdfUrl với đối số để cập nhật logic/giao diện: setPdfUrl(URL.createObjectURL(blob))
-        setPdfUrl(URL.createObjectURL(blob));
+        const expectedType = book.reader_mode === 'pdf' ? 'application/pdf' : `${book.reader_mode}/`;
+        if (!blob.size || (book.reader_mode === 'pdf' ? blob.type !== expectedType : !blob.type.startsWith(expectedType))) {
+          throw new Error('Tệp nội dung không đúng định dạng hoặc đang rỗng.');
+        }
+        setFileUrl(URL.createObjectURL(blob));
       } catch (streamError: unknown) {
         // Gọi/thực thi setChapterError với đối số để cập nhật logic/giao diện: setChapterError(errorMessage(streamError))
         setChapterError(errorMessage(streamError));
-      } finally { setPdfLoading(false); }
+      } finally { setFileLoading(false); }
       // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: undefined.
       return;
     }
@@ -473,10 +528,7 @@ function extractId(item: any): string {
       // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: undefined.
       return;
     }
-    // Gọi/thực thi setChapterError với đối số để cập nhật logic/giao diện: setChapterError(book?.reader_mode === 'unsupported' ? `Định dạng ${book.file_for
-    setChapterError(book?.reader_mode === 'unsupported'
-      ? `Định dạng ${book.file_format || 'này'} chưa có trình đọc trong ứng dụng.`
-      : 'Sách chưa có chương đọc được hoặc tệp gốc hợp lệ.');
+    setChapterError('Sách chưa có chương đọc được hoặc tệp gốc hợp lệ.');
   }
 
   // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: ( <ReaderShell> <div className="harvey-detail"> <div className="harvey-detail-co.
@@ -487,21 +539,16 @@ function extractId(item: any): string {
         {loadingBook ? <p className="py-16 text-center text-sm text-slate-500">Đang tải sách…</p> : book ? (
           <>
             <section className="harvey-detail-hero">
-              <img
-                alt={`Bìa sách ${book.title}`}
-                className="harvey-detail-cover"
-                onError={(event) => { event.currentTarget.src = '/book-cover-placeholder.svg'; }}
-                src={book.cover_url || '/book-cover-placeholder.svg'}
-              />
+              <Book3D className="harvey-detail-book" coverUrl={book.cover_url} layout="hero" title={book.title} />
               <div className="harvey-detail-copy">
                 <p className="harvey-eyebrow">{book.category === 'ebook' ? 'EBOOK' : book.category.toUpperCase()} · {book.access_level === 'free' ? 'FREE' : book.access_level.toUpperCase()}</p>
                 <h1>{book.title}</h1>
                 <p className="harvey-detail-author">Tác giả: {book.author_name}</p>
                 <p className="harvey-detail-description">{bookDescription || 'Chưa có mô tả cho đầu sách này.'}</p>
                 <div className="harvey-detail-tags"><span><BookOpen size={15} /> {genreLabel(book.genre)}</span><span>♙ {book.author_name}</span>{book.publication_year && <span>▦ {book.publication_year}</span>}</div>
-                <div className="harvey-detail-actions"><button className="harvey-primary-button" disabled={loadingAuth || pdfLoading} onClick={() => void openReader()} type="button">
-                  {loadingAuth ? 'Đang kiểm tra phiên…' : pdfLoading ? 'Đang tải PDF…' : 'Đọc sách'}
-                </button><button className="harvey-round-button" disabled={!chapters[0]} onClick={() => user && chapters[0] ? void saveChapterBookmark(chapters[0]._id) : navigate('/login')} type="button" title="Lưu chương đầu"><Bookmark size={17} /></button><button className="harvey-round-button" onClick={() => navigator.clipboard?.writeText(window.location.href)} type="button" title="Chia sẻ"><span aria-hidden="true">↗</span></button></div>
+                <div className="harvey-detail-actions"><button className="harvey-primary-button" disabled={loadingAuth || fileLoading} onClick={() => void openReader()} type="button">
+                  {loadingAuth ? 'Đang kiểm tra phiên…' : fileLoading ? 'Đang tải nội dung…' : book.reader_mode === 'audio' ? 'Nghe sách' : book.reader_mode === 'video' ? 'Xem nội dung' : book.reader_mode === 'unsupported' ? 'Tải tệp EPUB' : 'Đọc sách'}
+                </button><button aria-label={savedBookmark ? 'Bỏ lưu sách' : 'Lưu sách'} aria-pressed={Boolean(savedBookmark)} className={`harvey-round-button ${savedBookmark ? 'is-saved' : ''}`} disabled={(!savedBookmark && !chapters[0]) || savingBookmark} onClick={() => void toggleBookBookmark()} type="button" title={savingBookmark ? 'Đang lưu…' : savedBookmark ? 'Bỏ lưu khỏi tủ sách' : 'Lưu sách'}><Bookmark fill={savedBookmark ? 'currentColor' : 'none'} size={17} strokeWidth={savedBookmark ? 2 : 1.7} /></button><button className="harvey-round-button" onClick={() => navigator.clipboard?.writeText(window.location.href)} type="button" title="Chia sẻ"><span aria-hidden="true">↗</span></button></div>
               </div>
               <aside className="harvey-detail-quote"><BookOpen size={38} strokeWidth={1} /><span></span><blockquote>{bookDescription.split(/[.!?]/)[0] || `Khám phá ${book.title}, tác phẩm của ${book.author_name}.`}</blockquote><small>— {book.author_name}</small></aside>
             </section>
@@ -514,11 +561,14 @@ function extractId(item: any): string {
                 <div><p className="eyebrow">Đọc theo chương</p><h2 className="mt-1 text-xl font-bold text-[#203a34]" id="book-chapters">Nội dung sách</h2></div>
                 <span className="text-xs text-slate-500">{chapterPagination?.total ?? chapters.length} chương có thể đọc</span>
               </div>
+              {fileNotice && <p className="mt-4 border-l-2 border-emerald-600 bg-emerald-50 px-3 py-2 text-sm text-emerald-800" role="status">{fileNotice}</p>}
               {chapterError && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm text-rose-700" role="alert"><span>{chapterError}</span><button className="button-secondary !min-h-8 !px-3 !py-1" onClick={() => setChapterRetryKey((key) => key + 1)} type="button">Thử lại</button></div>}
-              {pdfUrl ? <iframe title={`Đọc ${book.title}`} src={pdfUrl} className="mt-4 h-[80vh] min-h-[640px] w-full border border-[#e5e4de] bg-white" />
+              {fileUrl && book.reader_mode === 'pdf' ? <iframe title={`Đọc ${book.title}`} src={fileUrl} className="mt-4 h-[80vh] min-h-[640px] w-full border border-[#e5e4de] bg-white" />
+                : fileUrl && book.reader_mode === 'audio' ? <div className="mt-4 border border-[#e5e4de] bg-white p-5 sm:p-8"><p className="mb-4 text-sm font-semibold text-[#203a34]">Đang phát: {book.title}</p><audio aria-label={`Nghe ${book.title}`} className="w-full" controls preload="metadata" src={fileUrl}>Trình duyệt của bạn không hỗ trợ phát âm thanh.</audio></div>
+                : fileUrl && book.reader_mode === 'video' ? <video aria-label={`Xem ${book.title}`} className="mt-4 max-h-[80vh] w-full bg-black" controls playsInline preload="metadata" src={fileUrl}>Trình duyệt của bạn không hỗ trợ phát video.</video>
                 : chapterLoading && chapters.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Đang tải danh sách chương…</p>
-                : chapters.length ? <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(230px,0.7fr)_minmax(0,1.3fr)]">
-                  <ol className="max-h-[560px] divide-y divide-[#e9e8e2] overflow-y-auto border border-[#e5e4de] bg-white">
+                : chapters.length ? <div className="reader-chapter-layout mt-4 grid min-w-0 gap-5 lg:grid-cols-[minmax(230px,0.7fr)_minmax(0,1.3fr)]">
+                  <ol className="reader-chapter-list max-h-[560px] min-w-0 w-full divide-y divide-[#e9e8e2] overflow-y-auto border border-[#e5e4de] bg-white">
                     {chapters.map((chapter) => (
                       <li key={chapter._id}>
                         <button
@@ -535,7 +585,7 @@ function extractId(item: any): string {
                       </li>
                     ))}
                   </ol>
-                  <article className="min-h-64 border border-[#e5e4de] bg-white p-4 sm:p-6">
+                  <article className={`reader-chapter-preview border border-[#e5e4de] bg-white p-4 sm:p-6 ${activeChapter || readingChapter ? 'min-h-64' : 'is-empty'}`}>
                     {readingChapter ? <p className="py-10 text-center text-sm text-slate-500">Đang mở chương…</p>
                       : activeChapter ? <>
                         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
@@ -549,7 +599,7 @@ function extractId(item: any): string {
                           </button>
                         </div>
                         <div className="whitespace-pre-wrap py-5 text-[15px] leading-8 text-[#26332e]">{activeChapter.chapter.content}</div>
-                      </> : <p className="grid min-h-56 place-items-center text-center text-sm text-slate-500">Chọn một chương để bắt đầu đọc.</p>}
+                      </> : <p className="reader-chapter-empty grid place-items-center text-center text-sm text-slate-500">Chọn một chương để bắt đầu đọc.</p>}
                   </article>
                 </div>
                 : !chapterLoading ? <p className="py-8 text-center text-sm text-slate-500">Chưa có chương phù hợp với quyền đọc tài khoản này.</p> : null}
@@ -643,7 +693,7 @@ function extractId(item: any): string {
                 </button>
               )}
               {commentError && <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-rose-700" role="alert"><span>{commentError}</span><button className="button-secondary !min-h-8 !px-3 !py-1" onClick={() => setCommentRetryKey((key) => key + 1)} type="button">Tải lại đánh giá</button></div>}
-            </section></div><aside className="harvey-book-facts"><h2>Thông tin sách</h2><dl><div><dt>Tác giả</dt><dd>{book.author_name}</dd></div><div><dt>Thể loại</dt><dd>{genreLabel(book.genre)}</dd></div><div><dt>Nhà xuất bản</dt><dd>Tự do (bản điện tử)</dd></div><div><dt>Năm xuất bản</dt><dd>{book.publication_year || 'Chưa rõ'}</dd></div><div><dt>Số chương</dt><dd>{chapterPagination?.total ?? (chapters.length || '—')}</dd></div></dl><hr /><h3>Chia sẻ</h3><div className="harvey-share-buttons"><button onClick={() => navigator.clipboard?.writeText(window.location.href)} title="Sao chép liên kết" type="button">⛓</button><button onClick={() => navigator.clipboard?.writeText(window.location.href)} title="Chia sẻ" type="button">↗</button></div></aside></div>
+            </section></div><aside className="harvey-book-facts"><h2>Thông tin sách</h2><dl><div><dt>Tác giả</dt><dd>{book.author_name}</dd></div><div><dt>Thể loại</dt><dd>{genreLabel(book.genre)}</dd></div><div><dt>Nhà xuất bản</dt><dd>Chưa rõ</dd></div><div><dt>Năm xuất bản</dt><dd>{book.publication_year || 'Chưa rõ'}</dd></div><div><dt>Số chương</dt><dd>{chapterPagination?.total ?? (chapters.length || '—')}</dd></div></dl><hr /><h3>Chia sẻ</h3><div className="harvey-share-buttons"><button onClick={() => navigator.clipboard?.writeText(window.location.href)} title="Sao chép liên kết" type="button">⛓</button><button onClick={() => navigator.clipboard?.writeText(window.location.href)} title="Chia sẻ" type="button">↗</button></div></aside></div>
           </>
         ) : <div className="py-16 text-center"><p className="text-sm text-slate-500">{error || 'Không tìm thấy sách.'}</p>{error && <button className="button-secondary mt-4" onClick={() => window.location.reload()} type="button">Thử tải lại</button>}</div>}
       </div>

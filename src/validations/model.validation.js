@@ -7,6 +7,7 @@ import Joi from 'joi';
 import { STATUS } from '../constants/status.constant.js';
 // Import { authValidation } từ ./auth.validation.js để dùng trong module.
 import { authValidation } from './auth.validation.js';
+import { BOOK_CATEGORIES } from '../constants/book-categories.js';
 
 // Khai báo objectId nhận giá trị từ Joi.string().hex().length(24). const giữ biến không gán lại; let cho phép cập nhật.
 const objectId = Joi.string().hex().length(24);
@@ -29,7 +30,7 @@ const trimmedString = () => Joi.string().trim();
 // Khai báo accessLevel nhận giá trị từ Joi.string().valid('free', 'premium', 'vip'). const giữ biến không gán lại; let cho phép cập nhật.
 const accessLevel = Joi.string().valid('free', 'premium', 'vip');
 // Khai báo category nhận giá trị từ Joi.string().valid('ebook', 'audiobook', 'comic', 'webn. const giữ biến không gán lại; let cho phép cập nhật.
-const category = Joi.string().valid('ebook', 'audiobook', 'comic', 'webnovel');
+const category = Joi.string().valid(...BOOK_CATEGORIES);
 // Khai báo genre nhận giá trị từ Joi.string().valid('van_hoc_viet_nam', 'truyen_ngan_vie. const giữ biến không gán lại; let cho phép cập nhật.
 const genre = Joi.string().valid('van_hoc_viet_nam', 'truyen_ngan_viet_nam', 'tho_viet_nam', 'van_hoc_dan_gian', 'van_hoc_the_gioi', 'kinh_doanh', 'phat_trien_ban_than', 'tam_ly_hoc', 'lich_su', 'khoa_hoc');
 // Khai báo page nhận giá trị từ Joi.number().integer().min(1).default(1). const giữ biến không gán lại; let cho phép cập nhật.
@@ -133,6 +134,8 @@ export const modelValidation = Object.freeze({
             category,
             // Khóa genre nhận biến cùng tên làm giá trị.
             genre,
+            // Catalog sort option shared by public and admin book lists.
+            sort: Joi.string().valid('newest', 'title'),
             // Trường status lưu Joi.string().valid(...Object.values(STATUS.BOOK)) làm giá trị trong object.
             status: Joi.string().valid(...Object.values(STATUS.BOOK)),
             // Trường year lưu Joi.number().integer().min(1).max(3000) làm giá trị trong object.
@@ -337,6 +340,9 @@ export const modelValidation = Object.freeze({
             total_chapter_reads: Joi.number().valid(0)
         })
     }),
+    notification: Object.freeze({
+        list: Joi.object({ ...paginationQuery })
+    }),
     // Trường vipGrant lưu Joi.object({ vip_expires_at: Joi.date().iso().greater(' làm giá trị trong object.
     vipGrant: Joi.object({
         // Trường vip_expires_at lưu Joi.date().iso().greater('now').required() làm giá trị trong object.
@@ -403,7 +409,8 @@ export const modelValidation = Object.freeze({
         // Trường bookmark lưu Joi.object({ bookmarkId: objectId.required() }) làm giá trị trong object.
         bookmark: Joi.object({ bookmarkId: objectId.required() }),
         // Trường progress lưu Joi.object({ progressId: objectId.required() }) làm giá trị trong object.
-        progress: Joi.object({ progressId: objectId.required() })
+        progress: Joi.object({ progressId: objectId.required() }),
+        notification: Joi.object({ notificationId: objectId.required() })
     })
 });
 

@@ -1298,8 +1298,9 @@ body { margin: 0; overflow-x: hidden; }
 .booknest-author-copy small { overflow:hidden; color:var(--bn-muted); font-size:15px; text-overflow:ellipsis; white-space:nowrap; }
 .booknest-author-row > svg { flex:0 0 auto; color:#5f5d51; }
 .booknest-author-read { margin:18px 0 16px; color:#77766c; font-size:19px; line-height:1.4; }
-.booknest-featured-author blockquote { margin:0; color:#77766c; font:italic 20px/1.5 'Playfair Display',Georgia,serif; }
-.booknest-featured-author cite { display:block; margin-top:7px; color:#77766c; font:500 16px 'Plus Jakarta Sans',sans-serif; text-align:right; }
+.booknest-featured-summary { margin-top:18px; }
+.booknest-featured-summary strong { color:var(--bn-ink); font-size:13px; }
+.booknest-featured-summary p { margin:7px 0 0; color:#77766c; font:18px/1.9 'Playfair Display',Georgia,serif; font-style:normal; }
 .booknest-chapters { min-height:0; overflow:auto; padding-top:30px; }
 .booknest-chapters .booknest-section-head h2 { color:var(--bn-ink); font:500 36px/1.2 'Playfair Display',Georgia,serif; }
 .booknest-chapter-list { margin-top:20px; padding-left:0; }
@@ -1309,7 +1310,7 @@ body { margin: 0; overflow-x: hidden; }
 .booknest-chapter-copy { min-width:0; }
 .booknest-chapter strong { color:var(--bn-ink); font:500 16px/1.45 'Plus Jakarta Sans',sans-serif; }
 .booknest-chapter p { margin:8px 0 0; color:var(--bn-muted); font-size:14px; line-height:1.55; }
-.booknest-chapter time { align-self:center; color:#77766c; font-size:14px; white-space:nowrap; }
+.booknest-chapter-number { align-self:center; color:#77766c; font-size:13px; white-space:nowrap; }
 .booknest-home-empty { color:var(--bn-muted); font-size:14px; line-height:1.55; }
 .booknest-popular-empty { margin:14px 0 0; }
 .booknest-data-status { right:26px; bottom:12px; font-size:11px; }
@@ -1369,11 +1370,11 @@ body { margin: 0; overflow-x: hidden; }
   .booknest-author-copy strong { font-size:18px; }
   .booknest-author-copy small { font-size:12px; }
   .booknest-author-read { margin:18px 0 14px; font-size:15px; }
-  .booknest-featured-author blockquote { font-size:17px; }
+  .booknest-featured-summary p { font-size:15px; }
   .booknest-chapters { padding-top:24px; overflow:visible; }
   .booknest-chapters .booknest-section-head h2 { font-size:30px; }
   .booknest-chapter { grid-template-columns:20px minmax(0,1fr); gap:12px; margin-bottom:20px; }
-  .booknest-chapter time { grid-column:2; justify-self:start; }
+  .booknest-chapter-number { grid-column:2; justify-self:start; }
 }
 
 /* Keep both "Xem tất cả" actions aligned and unwrapped at narrow widths. */
@@ -1382,6 +1383,35 @@ body { margin: 0; overflow-x: hidden; }
 .booknest-chapters .booknest-section-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .booknest-chapters .booknest-section-head h2 { flex:1 1 auto; min-width:0; }
 .booknest-chapters .booknest-section-head > .booknest-see-all { display:inline-flex; width:auto; min-width:max-content; flex:0 0 auto; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
+
+/* Keep featured titles large enough to read and show the cover as a physical object. */
+.booknest-popular-grid { grid-template-columns:repeat(3,minmax(0,1fr)); align-items:start; gap:clamp(14px,2vw,26px); }
+.book3d-featured-card { width:100%; }
+.book3d-featured-card .book3d-stage { aspect-ratio:.78 / 1; }
+.book3d-featured-card .book3d-object { width:min(88%,190px); }
+.book3d-featured-card .book3d-copy { gap:6px; }
+.book3d-featured-card .book3d-title { min-height:2.55em; font-size:clamp(13px,1.2vw,17px); }
+.book3d-featured-card .book3d-author { font-size:12px; }
+@media (max-width:767px) {
+  .booknest-popular-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px 13px; }
+  .book3d-featured-card .book3d-stage { aspect-ratio:.76 / 1; }
+  .book3d-featured-card .book3d-object { width:min(88%,180px); }
+  .book3d-featured-card .book3d-title { font-size:14px; }
+}
+
+/* Keep the welcome action clear of the featured books heading. */
+.booknest-start-area { position:relative; z-index:1; margin:26px 0 34px; }
+.booknest-popular { position:relative; z-index:0; margin-top:0; }
+.booknest-popular .booknest-section-head { position:relative; z-index:1; }
+
+/* The notification panel must fully cover content underneath it. */
+.booknest-notification-popover {
+  z-index:1000;
+  background-color:#f8f6ec;
+  opacity:1;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
 
 /* Guest home: use the full spread instead of centering a small message on one page. */
 .booknest-guest-pages {
@@ -1593,4 +1623,37 @@ body { margin: 0; overflow-x: hidden; }
   .booknest-guest-category { min-height: 86px; gap: 8px; padding: 10px; }
   .booknest-guest-category > span { width: 38px; height: 38px; flex-basis: 38px; }
   .booknest-guest-category > span svg { width: 20px; height: 20px; }
+}
+
+/* Mobile home reference layout. Desktop rules above stay unchanged. */
+@media (max-width: 767px) {
+  .booknest-home { width:100%; height:auto; max-height:none; min-height:100dvh; padding:0; overflow-x:hidden; overflow-y:auto; }
+  .booknest-book { width:100%; height:auto; max-height:none; min-height:100dvh; border:0; border-radius:0; grid-template-rows:auto auto; overflow:visible; }
+  .booknest-sidebar { position:sticky; z-index:40; bottom:0; grid-row:2; height:76px; min-height:76px; background:#fbf8ee; box-shadow:0 -5px 18px rgba(74,61,36,.08); }
+  .booknest-home .booknest-sidebar .harveybook-sidebar-brand { display:block; position:fixed; z-index:41; top:10px; left:18px; width:86px; height:48px; margin:0; }
+  .booknest-side-nav { padding-top:0; }
+  .booknest-side-icon { flex-direction:column; gap:2px; }
+  .booknest-menu-button { display:none; }
+  .booknest-pages { display:flex; flex-direction:column; height:auto; min-height:0; overflow:visible; }
+  .booknest-left-page { display:flex; flex:0 0 auto; flex-direction:column; height:auto; min-height:0; padding:116px 18px 28px; row-gap:20px; overflow:visible; }
+  .booknest-search { top:68px; left:18px; width:calc(100% - 36px); height:42px; border-radius:24px; }
+  .booknest-user { top:14px; right:18px; }
+  .booknest-profile > span:last-child { display:inline; }
+  .booknest-welcome { position:relative; z-index:1; width:100%; max-width:none; }
+  .booknest-welcome h1 { max-width:620px; font-size:clamp(38px,9vw,54px); line-height:1.02; }
+  .booknest-welcome p { max-width:620px; margin:12px 0 0; font-size:14px; line-height:1.45; }
+  .booknest-start-area { margin:0 0 2px; }
+  .booknest-popular { min-height:0; margin-top:0; }
+  .booknest-section-head { padding-top:14px; border-top:1px solid var(--bn-line); }
+  .booknest-popular-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .book3d-featured-card .book3d-stage { aspect-ratio:.72 / 1; }
+  .book3d-featured-card .book3d-object { width:88%; }
+  .book3d-featured-card .book3d-title { font-size:12px; }
+  .booknest-right-page { display:grid; flex:0 0 auto; height:auto; min-height:0; padding:20px 18px 28px; overflow:visible; grid-template-rows:auto auto; gap:20px; }
+  .booknest-right-page { padding-bottom:104px; }
+  .booknest-featured-author { min-height:0; }
+  .booknest-featured-summary p { font-size:17px; line-height:1.85; }
+  .booknest-chapters { min-height:0; overflow:visible; }
+  .booknest-chapter { grid-template-columns:20px minmax(0,1fr) auto; gap:8px; }
+  .booknest-chapter-number { grid-column:auto; justify-self:end; }
 }

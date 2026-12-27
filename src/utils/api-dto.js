@@ -185,7 +185,8 @@ export const toSubscriptionDto = (value) => {
     // Khai báo dto nhận giá trị từ pick(subscription, [ ...identityFields, 'plan', 'amount. const giữ biến không gán lại; let cho phép cập nhật.
     const dto = pick(subscription, [
         ...identityFields, 'plan', 'amount_vnd', 'status', 'starts_at', 'expires_at',
-        'payment_reference', 'transfer_note', 'user', 'reviewed_by'
+          'payment_reference', 'transfer_note', 'gateway', 'transaction_id', 'auto_approved',
+          'user', 'reviewed_by'
     ]);
     // Vòng lặp duyệt dữ liệu hoặc tiếp tục theo điều kiện để xử lý các phần tử.
     for (const field of ['user', 'reviewed_by']) {
@@ -219,6 +220,12 @@ export const toCommentDto = (value) => {
     }
     // return kết thúc hàm và trả dto về nơi gọi.
     return dto;
+};
+
+export const toNotificationDto = (value) => {
+    const notification = toPlainObject(value);
+    if (!notification) return null;
+    return pick(notification, [...identityFields, 'type', 'title', 'message', 'link', 'read_at', 'createdAt']);
 };
 
 // Hàm toBookmarkDto: Trả liên kết bookmark và thông tin sách/chương cần thiết mà không lộ dữ liệu owner.
@@ -264,7 +271,7 @@ export const toReadingProgressDto = (value) => {
     // Khai báo dto nhận giá trị từ pick(progress, [ ...identityFields, 'book', 'chapters_s. const giữ biến không gán lại; let cho phép cập nhật.
     const dto = pick(progress, [
         ...identityFields, 'book', 'chapters_since_ad', 'total_chapter_reads',
-        'completed_chapter_count', 'completed_chapters_since_ad', 'last_read_chapter'
+        'completed_chapter_count', 'completed_chapter_ids', 'completed_chapters_since_ad', 'last_read_chapter'
     ]);
     // if chỉ chạy nhánh này khi điều kiện dto.book !== undefined đúng.
     if (dto.book !== undefined) {

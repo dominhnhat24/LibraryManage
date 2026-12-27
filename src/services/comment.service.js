@@ -19,7 +19,7 @@ import { PAGINATION } from '../constants/pagination.constant.js';
  * Kết quả: trả dữ liệu cho nơi gọi; middleware/controller gửi qua res hoặc chuyển lỗi bằng next.
  * Gọi tiếp: exists, ApiError, max, parseInt, min, trim, replace, all.
  */
-export const getAllComments = async (bookId, filters = {}) => {
+export const getAllComments = async (bookId, filters = {}, userId = null) => {
     // if chỉ chạy nhánh này khi điều kiện !(await Book.exists({ _id: bookId, status: 'published' })) đúng.
     if (!(await Book.exists({ _id: bookId, status: 'published' }))) throw new ApiError(404, 'Book not found');
     // Khai báo page nhận giá trị từ Math.max(PAGINATION.DEFAULT_PAGE, Number.parseInt(filte. const giữ biến không gán lại; let cho phép cập nhật.
@@ -37,13 +37,14 @@ export const getAllComments = async (bookId, filters = {}) => {
         query.body = { $regex: escaped, $options: 'i' };
     }
     // Khai báo [comments, total] nhận giá trị từ await Promise.all([ Comment.find(query).populate('user'. const giữ biến không gán lại; let cho phép cập nhật.
-    const [comments, total] = await Promise.all([
+    const [comments, total, myComment] = await Promise.all([
         Comment.find(query).populate('user', 'name role').sort({ createdAt: -1 })
             .skip((page - 1) * limit).limit(limit).lean(),
-        Comment.countDocuments(query)
+        Comment.countDocuments(query),
+        userId ? Comment.findOne({ book: bookId, user: userId }).lean() : null
     ]);
     // return kết thúc hàm và trả { comments, pagination: { total, page, limit, totalPages: Math.ceil(total / về nơi gọi.
-    return { comments, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } };
+    return { comments, myComment, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } };
 };
 
 // Hàm getCommentById: Lấy một bình luận cùng thông tin user/sách liên quan và trả 404 khi không tồn tại.

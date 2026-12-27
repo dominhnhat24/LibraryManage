@@ -3,6 +3,10 @@
  * Tệp src/services/chapter.service.js: xử lý nghiệp vụ, phối hợp model/tiện ích. Chú thích hàm nêu đầu vào, kết quả và lời gọi tiếp để theo dõi luồng.
  */
 import Chapter from '../models/chapter.model.js';
+import mongoose from 'mongoose';
+import Bookmark from '../models/bookmarks.js';
+import ReadingProgress from '../models/reading-progress.model.js';
+import ReadingEvent from '../models/reading-event.model.js';
 // Import Book từ ../models/book.model.js để dùng trong module.
 import Book from '../models/book.model.js';
 // Import ApiError từ ../utils/api-error.js để dùng trong module.
@@ -113,7 +117,7 @@ export const getReadableChapters = async (bookId, accessLevels, filters = {}) =>
     // Khai báo [chapters, total] nhận giá trị từ await Promise.all([ Chapter.find(query) .select('_id bo. const giữ biến không gán lại; let cho phép cập nhật.
     const [chapters, total] = await Promise.all([
         Chapter.find(query)
-            .select('_id book_id title slug chapter_number access_level published_at createdAt updatedAt')
+            .select('_id book_id title slug content chapter_number access_level published_at createdAt updatedAt')
             .sort({ chapter_number: 1 })
             .skip((page - 1) * limit)
             .limit(limit)
@@ -183,10 +187,37 @@ export const updateChapter = async (chapterId, updateData) => {
  * Gọi tiếp: findByIdAndDelete, ApiError.
  */
 export const deleteChapter = async (chapterId) => {
-    // Khai báo chapter nhận giá trị từ await Chapter.findByIdAndDelete(chapterId). const giữ biến không gán lại; let cho phép cập nhật.
-    const chapter = await Chapter.findByIdAndDelete(chapterId);
-    // if chỉ chạy nhánh này khi điều kiện !chapter đúng.
-    if (!chapter) throw new ApiError(404, 'Chapter not found');
-    // return kết thúc hàm và trả chapter về nơi gọi.
-    return chapter;
+    const session = await mongoose.startSession();
+    let deletedChapter;
+    try {
+        await session.withTransaction(async () => {
+            const chapter = await Chapter.findById(chapterId).session(session);
+            if (!chapter) throw new ApiError(404, 'Chapter not found');
+
+            const progressRows = await ReadingProgress.find({ completed_chapter_ids: chapter._id })
+                .session(session);
+            for (const progress of progressRows) {
+                progress.completed_chapter_ids = (progress.completed_chapter_ids || [])
+                    .filter((id) => String(id) !== String(chapter._id));
+                progress.completed_chapter_count = progress.completed_chapter_ids.length;
+                progress.completed_chapters_since_ad = Math.min(
+                    progress.completed_chapters_since_ad || 0,
+                    progress.completed_chapter_count
+                );
+                await progress.save({ session });
+            }
+
+            await Bookmark.deleteMany({ chapter: chapter._id }, { session });
+            await ReadingEvent.updateMany(
+                { chapter: chapter._id },
+                { $set: { chapter: null } },
+                { session }
+            );
+            await Chapter.deleteOne({ _id: chapter._id }, { session });
+            deletedChapter = chapter;
+        });
+    } finally {
+        await session.endSession();
+    }
+    return deletedChapter;
 };

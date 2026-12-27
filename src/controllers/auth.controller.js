@@ -453,7 +453,7 @@ export const profile = asyncHandler(async (req, res) => res.json({
     // Trường status lưu 'success' làm giá trị trong object.
     status: 'success',
     // Trường data lưu toUserDto(req.authUser) làm giá trị trong object.
-    data: toUserDto(req.authUser)
+    data: { ...toUserDto(req.authUser), phone_number: req.authUser.phone_number || '' }
 }));
 
 // Khai báo updateProfile nhận giá trị từ asyncHandler(async (req, res) => { const updated = awai. const giữ biến không gán lại; let cho phép cập nhật.

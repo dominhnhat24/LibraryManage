@@ -2,7 +2,7 @@
 /**
  * Tệp admin-web/src/pages/ChapterReaderPage.tsx: thành phần/module của ứng dụng React. Chú thích giải thích phụ thuộc, state/biến, điều kiện và luồng gọi.
  */
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 // Import { ArrowLeft, Bookmark as BookmarkIcon, ChevronLeft, ChevronRight, Sun, Moon, Typ từ lucide-react để dùng trong giao diện.
 import {
   ArrowLeft, Bookmark as BookmarkIcon, ChevronLeft, ChevronRight,
@@ -14,8 +14,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 // Import { fetchPublicBook, fetchReadableChapterMetadata, fetchReadableChapters, fetchRea từ ../api/client để dùng trong giao diện.
 import {
-  fetchPublicBook, fetchReadableChapterMetadata, fetchReadableChapters, fetchReadingProgress, readBookChapter,
-  saveReaderBookmark, fetchReaderBookmarks, deleteReaderBookmark, fetchBookComments, createBookComment
+  fetchPublicBook, fetchReadableChapterMetadata, fetchReadableChapters, fetchReadingProgress, readBookChapter, completeBookChapter,
+  saveReaderBookmark, fetchReaderBookmarks, deleteReaderBookmark, fetchBookComments, createBookComment, updateBookComment, errorMessage
 } from '../api/client';
 // Import type { Book, Chapter, Comment } từ ../types để dùng trong giao diện.
 import type { Book, Chapter, Comment } from '../types';
@@ -42,6 +42,14 @@ export function ChapterReaderPage() {
   const [currentChapterId, setCurrentChapterId] = useState<string>('');
   // Biến [chapterContent, setChapterContent] nhận giá trị từ useState<string>(''). const không gán lại; let có thể cập nhật.
   const [chapterContent, setChapterContent] = useState<string>('');
+  const [chapterLoading, setChapterLoading] = useState(false);
+  const [chapterError, setChapterError] = useState('');
+  const [chapterCompleted, setChapterCompleted] = useState(false);
+  const [completedChapterIds, setCompletedChapterIds] = useState<string[]>([]);
+  const progressHydratedForRef = useRef('');
+  const chapterCatalogBookIdRef = useRef('');
+  const [completionError, setCompletionError] = useState('');
+  const [bookmarkError, setBookmarkError] = useState('');
   // Biến [fontSize, setFontSize] nhận giá trị từ useState<'sm' | 'md' | 'lg'>(() => { const preference =. const không gán lại; let có thể cập nhật.
   const [fontSize, setFontSize] = useState<'sm' | 'md' | 'lg'>(() => {
     // Biến preference nhận giá trị từ localStorage.getItem('openbook.reading-size'). const không gán lại; let có thể cập nhật.
@@ -50,7 +58,11 @@ export function ChapterReaderPage() {
     return preference === 'small' ? 'sm' : preference === 'large' ? 'lg' : 'md';
   });
   // Biến [theme, setTheme] nhận giá trị từ useState<'light' | 'sepia' | 'dark'>('light'). const không gán lại; let có thể cập nhật.
-  const [theme, setTheme] = useState<'light' | 'sepia' | 'dark'>('light');
+  const [theme, setTheme] = useState<'light' | 'sepia' | 'dark'>(() => {
+    const preference = localStorage.getItem('openbook.theme');
+    if (preference === 'dark' || preference === 'sepia' || preference === 'light') return preference;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
   // Biến [isBookmarked, setIsBookmarked] nhận giá trị từ useState(false). const không gán lại; let có thể cập nhật.
   const [isBookmarked, setIsBookmarked] = useState(false);
   // Biến [bookmarkId, setBookmarkId] nhận giá trị từ useState(''). const không gán lại; let có thể cập nhật.
@@ -63,6 +75,7 @@ export function ChapterReaderPage() {
   const [comments, setComments] = useState<Comment[]>([]);
   // Biến [commentsTotal, setCommentsTotal] nhận giá trị từ useState(0). const không gán lại; let có thể cập nhật.
   const [commentsTotal, setCommentsTotal] = useState(0);
+  const [myComment, setMyComment] = useState<Comment | null>(null);
   // Biến [commentDraft, setCommentDraft] nhận giá trị từ useState(''). const không gán lại; let có thể cập nhật.
   const [commentDraft, setCommentDraft] = useState('');
   // Biến [commentError, setCommentError] nhận giá trị từ useState(''). const không gán lại; let có thể cập nhật.
@@ -76,11 +89,18 @@ export function ChapterReaderPage() {
     localStorage.setItem('openbook.reading-size', fontSize === 'sm' ? 'small' : fontSize === 'lg' ? 'large' : 'medium');
   }, [fontSize]);
 
+  useEffect(() => { localStorage.setItem('openbook.theme', theme); }, [theme]);
+
   // Tải dữ liệu sách và danh mục chương thật từ API
   // Gọi/thực thi useEffect với đối số để cập nhật logic/giao diện: useEffect(() => { let active = true; if (bookId) { fetchPublicBook(bookId) .then
   useEffect(() => {
     // Biến active nhận giá trị từ true. const không gán lại; let có thể cập nhật.
     let active = true;
+    const progressKey = `${user?._id || user?.id || 'guest'}:${bookId}`;
+    chapterCatalogBookIdRef.current = '';
+    setChapters([]);
+    setCurrentChapterId('');
+    if (progressHydratedForRef.current !== progressKey) setCompletedChapterIds([]);
 
     // if chỉ chạy nhánh này khi điều kiện bookId đúng.
     if (bookId) {
@@ -114,9 +134,16 @@ export function ChapterReaderPage() {
           // if chỉ chạy nhánh này khi điều kiện !active đúng.
           if (!active) return;
           // Gọi/thực thi setChapters với đối số để cập nhật logic/giao diện: setChapters(res.chapters)
-          setChapters(res.chapters);
-          // Biến firstChapterId nhận giá trị từ res.chapters[0]?._id. const không gán lại; let có thể cập nhật.
-          const firstChapterId = res.chapters[0]?._id;
+          const catalog = [...res.chapters];
+          for (let page = 2; page <= res.pagination.totalPages; page += 1) {
+            const nextPage = await fetchReadableChapters(bookId, page, res.pagination.limit || 50);
+            if (!active) return;
+            catalog.push(...nextPage.chapters);
+          }
+          catalog.sort((a, b) => a.chapter_number - b.chapter_number);
+          chapterCatalogBookIdRef.current = bookId;
+          setChapters(catalog);
+          const firstChapterId = catalog[0]?._id;
           /**
            * Hàm/thành phần selectChapter: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
            * Tham số/props: targetId, updateRoute.
@@ -125,7 +152,7 @@ export function ChapterReaderPage() {
            */
           const selectChapter = async (targetId: string, updateRoute: boolean) => {
             // Biến target nhận giá trị từ res.chapters.find((chapter) => chapter._id === targetId. const không gán lại; let có thể cập nhật.
-            let target = res.chapters.find((chapter) => chapter._id === targetId);
+            let target = catalog.find((chapter) => chapter._id === targetId);
             // if chỉ chạy nhánh này khi điều kiện !target đúng.
             if (!target) {
               // Direct metadata lookup avoids scanning all catalog pages for a saved chapter.
@@ -150,7 +177,7 @@ export function ChapterReaderPage() {
           if (chapterId) {
             // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc dọn trạng thái.
             try { await selectChapter(chapterId, false); }
-            catch { if (active && firstChapterId) setCurrentChapterId(firstChapterId); }
+            catch { if (active && firstChapterId) await selectChapter(firstChapterId, true); }
           } else if (!user) {
             // if chỉ chạy nhánh này khi điều kiện firstChapterId đúng.
             if (firstChapterId) setCurrentChapterId(firstChapterId);
@@ -162,6 +189,8 @@ export function ChapterReaderPage() {
               const progressResult = await fetchReadingProgress(1, 1, '', bookId);
               // if chỉ chạy nhánh này khi điều kiện !active đúng.
               if (!active) return;
+              progressHydratedForRef.current = progressKey;
+              setCompletedChapterIds(progressResult.progress[0]?.completed_chapter_ids || []);
               // Biến lastRead nhận giá trị từ progressResult.progress[0]?.last_read_chapter. const không gán lại; let có thể cập nhật.
               const lastRead = progressResult.progress[0]?.last_read_chapter;
               // Biến lastReadId nhận giá trị từ typeof lastRead === 'string' ? lastRead : lastRead?._id. const không gán lại; let có thể cập nhật.
@@ -170,7 +199,7 @@ export function ChapterReaderPage() {
               if (lastReadId) {
                 // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc dọn trạng thái.
                 try { await selectChapter(lastReadId, true); }
-                catch { if (active && firstChapterId) setCurrentChapterId(firstChapterId); }
+                catch { if (active && firstChapterId) await selectChapter(firstChapterId, true); }
               } else if (firstChapterId) setCurrentChapterId(firstChapterId);
               else setChapterContent('Sách chưa có chương đọc được hoặc tệp gốc hợp lệ.');
             } catch {
@@ -186,7 +215,7 @@ export function ChapterReaderPage() {
     // if chỉ chạy nhánh này khi điều kiện user && bookId đúng.
     if (user && bookId) {
       // Gọi/thực thi fetchReaderBookmarks với đối số để cập nhật logic/giao diện: fetchReaderBookmarks().then((bm) => { if (active) { const found = bm.bookmarks.f
-      fetchReaderBookmarks().then((bm) => {
+      fetchReaderBookmarks(1, 1, bookId).then((bm) => {
         // if chỉ chạy nhánh này khi điều kiện active đúng.
         if (active) {
           // Biến found nhận giá trị từ bm.bookmarks.find((b) => { const bId = typeof b.book ==. const không gán lại; let có thể cập nhật.
@@ -206,7 +235,45 @@ export function ChapterReaderPage() {
 
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: () => { active = false; }.
     return () => { active = false; };
-  }, [bookId, chapterId, user, navigate]);
+  }, [bookId, user, navigate]);
+
+  useEffect(() => {
+    if (!bookId || !chapterId || chapterCatalogBookIdRef.current !== bookId || currentChapterId === chapterId) return;
+    let active = true;
+    const chapter = chapters.find((item) => item._id === chapterId);
+    if (chapter) {
+      setCurrentChapterId(chapterId);
+      return () => { active = false; };
+    }
+    fetchReadableChapterMetadata(bookId, chapterId).then((metadata) => {
+      if (!active) return;
+      setChapters((current) => current.some((item) => item._id === chapterId)
+        ? current
+        : [...current, metadata].sort((a, b) => a.chapter_number - b.chapter_number));
+      setCurrentChapterId(chapterId);
+    }).catch(() => {
+      if (active) setChapterError('Không thể mở chương này. Vui lòng thử lại.');
+    });
+    return () => { active = false; };
+  }, [bookId, chapterId, chapters, currentChapterId]);
+
+  useEffect(() => {
+    if (!user || !bookId || !chapterId) return;
+    const progressKey = `${user._id || user.id || 'guest'}:${bookId}`;
+    if (progressHydratedForRef.current === progressKey) return;
+    let active = true;
+    fetchReadingProgress(1, 1, '', bookId).then((result) => {
+      if (!active) return;
+      setCompletedChapterIds(result.progress[0]?.completed_chapter_ids || []);
+      progressHydratedForRef.current = progressKey;
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [bookId, chapterId, user]);
+
+  useEffect(() => {
+    setChapterCompleted(Boolean(currentChapterId && completedChapterIds.includes(currentChapterId)));
+    setCompletionError('');
+  }, [completedChapterIds, currentChapterId]);
 
   // Gọi/thực thi useEffect với đối số để cập nhật logic/giao diện: useEffect(() => { if (user?.role === 'ADMIN' || user?.is_vip || user?.is_premium
   useEffect(() => {
@@ -231,6 +298,11 @@ export function ChapterReaderPage() {
   useEffect(() => {
     // Biến active nhận giá trị từ true. const không gán lại; let có thể cập nhật.
     let active = true;
+    setComments([]);
+    setCommentsTotal(0);
+    setMyComment(null);
+    setCommentDraft('');
+    setCommentError('');
     // Gọi/thực thi fetchBookComments với đối số để cập nhật logic/giao diện: fetchBookComments(bookId).then((result) => { if (!active) return; setComments(re
     fetchBookComments(bookId).then((result) => {
       // if chỉ chạy nhánh này khi điều kiện !active đúng.
@@ -239,10 +311,12 @@ export function ChapterReaderPage() {
       setComments(result.comments);
       // Gọi/thực thi setCommentsTotal với đối số để cập nhật logic/giao diện: setCommentsTotal(result.pagination.total)
       setCommentsTotal(result.pagination.total);
+      setMyComment(result.myComment);
+      if (result.myComment) setCommentDraft(result.myComment.body);
     }).catch(() => { if (active) setCommentError('Không thể tải bình luận.'); });
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: () => { active = false; }.
     return () => { active = false; };
-  }, [bookId]);
+  }, [bookId, user]);
 
   /**
    * Hàm/thành phần sendReaderComment: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
@@ -264,14 +338,17 @@ export function ChapterReaderPage() {
     // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc dọn trạng thái.
     try {
       // Biến created nhận giá trị từ await createBookComment(bookId, body, null). const không gán lại; let có thể cập nhật.
-      const created = await createBookComment(bookId, body, null);
-      // Gọi/thực thi setComments với đối số để cập nhật logic/giao diện: setComments((current) => [created, ...current])
-      setComments((current) => [created, ...current]);
-      // Gọi/thực thi setCommentsTotal với đối số để cập nhật logic/giao diện: setCommentsTotal((count) => count + 1)
-      setCommentsTotal((count) => count + 1);
-      // Gọi/thực thi setCommentDraft với đối số để cập nhật logic/giao diện: setCommentDraft('')
-      setCommentDraft('');
-    } catch { setCommentError('Chưa gửi được bình luận. Vui lòng thử lại.'); }
+      const saved = myComment
+        ? await updateBookComment(myComment._id, { body })
+        : await createBookComment(bookId, body, null);
+      const wasNewComment = !myComment;
+      setMyComment(saved);
+      setComments((current) => current.some((comment) => comment._id === saved._id)
+        ? current.map((comment) => comment._id === saved._id ? saved : comment)
+        : [saved, ...current]);
+      if (wasNewComment) setCommentsTotal((count) => count + 1);
+      setCommentDraft(saved.body);
+    } catch (error: unknown) { setCommentError(errorMessage(error)); }
     finally { setCommentSaving(false); }
   }
 
@@ -280,17 +357,23 @@ export function ChapterReaderPage() {
   useEffect(() => {
     // if chỉ chạy nhánh này khi điều kiện !bookId || !currentChapterId đúng.
     if (!bookId || !currentChapterId) return;
-
+    let active = true;
+    setChapterContent('');
+    setChapterLoading(true);
+    setChapterError('');
+    setCompletionError('');
     // Gọi/thực thi readBookChapter với đối số để cập nhật logic/giao diện: readBookChapter(bookId, currentChapterId) .then((res) => { if (res?.chapter?.con
     readBookChapter(bookId, currentChapterId)
       .then((res) => {
         // if chỉ chạy nhánh này khi điều kiện res?.chapter?.content đúng.
-        if (res?.chapter?.content) {
+        if (active) {
           // Gọi/thực thi setChapterContent với đối số để cập nhật logic/giao diện: setChapterContent(res.chapter.content)
-          setChapterContent(res.chapter.content);
+          setChapterContent(res?.chapter?.content || '');
         }
       })
-      .catch(() => setChapterContent('Không thể tải nội dung chương. Vui lòng quay lại thử sau.'));
+      .catch(() => { if (active) setChapterError('Không thể tải nội dung chương. Vui lòng thử lại.'); })
+      .finally(() => { if (active) setChapterLoading(false); });
+    return () => { active = false; };
   }, [bookId, currentChapterId]);
 
   // Tìm chương hiện tại
@@ -361,12 +444,29 @@ export function ChapterReaderPage() {
     // if chỉ chạy nhánh này khi điều kiện !user đúng.
     if (!user) { navigate('/login', { state: { from: `/books/${encodeURIComponent(bookId)}/read` } }); return; }
     // if chỉ chạy nhánh này khi điều kiện isBookmarked && bookmarkId đúng.
+    setBookmarkError('');
     if (isBookmarked && bookmarkId) {
       // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc dọn trạng thái.
-      try { await deleteReaderBookmark(bookmarkId); setBookmarkId(''); setIsBookmarked(false); } catch { /* keep current state */ }
+      try { await deleteReaderBookmark(bookmarkId); setBookmarkId(''); setIsBookmarked(false); }
+      catch { setBookmarkError('Không thể bỏ lưu sách. Vui lòng thử lại.'); }
     } else if (bookId && currentChapterId) {
       // try gom thao tác có thể lỗi; catch/finally xử lý lỗi hoặc dọn trạng thái.
-      try { const saved = await saveReaderBookmark(bookId, currentChapterId); setBookmarkId(saved._id); setIsBookmarked(true); } catch { /* keep current state */ }
+      try { const saved = await saveReaderBookmark(bookId, currentChapterId); setBookmarkId(saved._id); setIsBookmarked(true); }
+      catch { setBookmarkError('Không thể lưu vị trí đọc. Vui lòng thử lại.'); }
+    }
+  };
+
+  const markChapterComplete = async () => {
+    if (!user || !bookId || !currentChapterId || chapterCompleted) return;
+    setCompletionError('');
+    try {
+      await completeBookChapter(bookId, currentChapterId);
+      setChapterCompleted(true);
+      setCompletedChapterIds((current) => current.includes(currentChapterId)
+        ? current
+        : [...current, currentChapterId]);
+    } catch (error: unknown) {
+      setCompletionError(errorMessage(error));
     }
   };
 
@@ -459,7 +559,8 @@ export function ChapterReaderPage() {
             {chapters.map((chapter) => <button aria-current={chapter._id === currentChapterId ? 'page' : undefined} className={`bn-reader-toc-item-link ${chapter._id === currentChapterId ? 'active' : ''}`} key={chapter._id} onClick={() => navigateToChapter(chapter._id)} type="button"><span><small>Chương {chapter.chapter_number}</small>{chapter.title}</span><ChevronRight size={15} /></button>)}
           </> : <div className="harvey-reader-comments">
             <div className="bn-reader-toc-heading"><span>Bình luận</span><small>{commentsTotal} bình luận</small></div>
-            <form onSubmit={(event) => void sendReaderComment(event)}>{user?.name && <span className="harvey-comment-avatar">{user.name.trim().slice(0, 1).toUpperCase()}</span>}<input aria-label="Viết bình luận" maxLength={3000} onChange={(event) => setCommentDraft(event.target.value)} placeholder={user ? 'Viết bình luận...' : 'Đăng nhập để bình luận'} value={commentDraft} /><button aria-label="Gửi bình luận" disabled={commentSaving} type="submit"><Send size={15} /></button></form>
+            {myComment && <p className="mb-2 text-xs text-slate-500">Bạn chỉ có một bình luận cho sách này; gửi nội dung mới để cập nhật bình luận hiện tại.</p>}
+            <form onSubmit={(event) => void sendReaderComment(event)}>{user?.name && <span className="harvey-comment-avatar">{user.name.trim().slice(0, 1).toUpperCase()}</span>}<input aria-label={myComment ? 'Chỉnh sửa bình luận' : 'Viết bình luận'} maxLength={3000} onChange={(event) => setCommentDraft(event.target.value)} placeholder={user ? (myComment ? 'Chỉnh sửa bình luận...' : 'Viết bình luận...') : 'Đăng nhập để bình luận'} value={commentDraft} /><button aria-label={myComment ? 'Cập nhật bình luận' : 'Gửi bình luận'} disabled={commentSaving} type="submit"><Send size={15} /></button></form>
             {commentError && <p className="harvey-comment-error">{commentError}</p>}
             <div className="harvey-comment-list">{comments.length ? comments.map((comment) => {
               // Biến author nhận giá trị từ typeof comment.user === 'object' ? comment.user.name : . const không gán lại; let có thể cập nhật.
@@ -492,10 +593,20 @@ export function ChapterReaderPage() {
               color: theme === 'dark' ? '#CBD5E1' : '#2D3748'
             }}
           >
-            {chapterContent.split('\n\n').map((para, pIdx) => (
+            {chapterLoading ? <p role="status">Đang tải nội dung chương…</p> : null}
+            {chapterError ? <p role="alert">{chapterError}</p> : null}
+            {!chapterLoading && !chapterError && !chapterContent ? <p>Chương này chưa có nội dung.</p> : null}
+            {!chapterLoading && !chapterError && chapterContent.split('\n\n').map((para, pIdx) => (
               <p key={pIdx}>{para}</p>
             ))}
           </div>
+          {bookmarkError && <p role="alert" className="mt-3 text-sm text-red-700">{bookmarkError}</p>}
+          {user && <div className="mt-5 text-center">
+            <button className="rounded-lg border border-emerald-700 px-4 py-2 text-sm font-semibold text-emerald-800 disabled:opacity-60" disabled={chapterLoading || Boolean(chapterError) || chapterCompleted} onClick={() => void markChapterComplete()} type="button">
+              {chapterCompleted ? 'Đã hoàn thành chương' : 'Đánh dấu chương đã đọc'}
+            </button>
+            {completionError && <p className="mt-2 text-sm text-red-700" role="alert">{completionError}</p>}
+          </div>}
 
           {/* Footer Điều hướng Đọc sách */}
           <div className="bn-reader-footer-nav" style={{ borderColor: theme === 'dark' ? '#334155' : undefined }}>
@@ -504,25 +615,25 @@ export function ChapterReaderPage() {
               style={{ position: 'static', transform: 'none' }}
               onClick={handlePrev}
               disabled={currentIndex <= 0}
-              aria-label="Previous chapter"
+              aria-label="Chương trước"
             >
               <ChevronLeft size={18} />
             </button>
 
             <div className="bn-reader-footer-center">
               <span className="bn-reader-footer-pos">
-                Chương {currentChapter?.chapter_number || 1} / {chapters.length}
+                Chương {currentIndex + 1} / {chapters.length}
               </span>
               <div className="bn-reader-footer-bar">
                 <div
                   className="bn-reader-footer-fill"
                   style={{
-                    width: `${Math.round(((currentChapter?.chapter_number || 1) / (chapters.length || 1)) * 100)}%`
+                    width: `${Math.round(((currentIndex + 1) / (chapters.length || 1)) * 100)}%`
                   }}
                 />
               </div>
               <span className="bn-reader-footer-pct">
-                {Math.round(((currentChapter?.chapter_number || 1) / (chapters.length || 1)) * 100)}%
+                {Math.round(((currentIndex + 1) / (chapters.length || 1)) * 100)}%
               </span>
             </div>
 
@@ -531,7 +642,7 @@ export function ChapterReaderPage() {
               style={{ position: 'static', transform: 'none' }}
               onClick={handleNext}
               disabled={currentIndex >= chapters.length - 1}
-              aria-label="Next chapter"
+              aria-label="Chương tiếp theo"
             >
               <ChevronRight size={18} />
             </button>

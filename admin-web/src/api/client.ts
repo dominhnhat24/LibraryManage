@@ -6,7 +6,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 // Import type { ApiEnvelope, Bookmark, Book, Chapter, Comment, PaginationData, ReadChapte từ ../types.ts để dùng trong giao diện.
 import type {
   ApiEnvelope, Bookmark, Book, Chapter, Comment, PaginationData, ReadChapterResult, ReadingProgress,
-  Report, Subscription, User,
+  ReaderNotification, Report, Subscription, User,
 } from '../types.ts';
 // Biến API_BASE_URL nhận giá trị từ import.meta.env.VITE_API_URL || 'http:. const không gán lại; let có thể cập nhật.
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
@@ -155,10 +155,11 @@ export async function fetchPublicBooks(
   page = 1,
   limit = 30,
   genre?: Book['genre'],
+  sort: 'newest' | 'title' = 'newest',
 ): Promise<PublicBookListResponse> {
   // Biến { data } nhận giá trị từ await api.get<ApiEnvelope<Book[]>>('/books', { params: . const không gán lại; let có thể cập nhật.
   const { data } = await api.get<ApiEnvelope<Book[]>>('/books', {
-    params: { page, limit, ...(search ? { search } : {}), ...(category ? { category } : {}), ...(genre ? { genre } : {}) },
+    params: { page, limit, sort, ...(search ? { search } : {}), ...(category ? { category } : {}), ...(genre ? { genre } : {}) },
   });
   // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: { books: data.data, pagination: data.pagination ?? { total: data.data.length, pa.
   return {
@@ -269,16 +270,18 @@ export async function completeBookChapter(bookId: string, chapterId: string): Pr
  */
 export async function fetchBookComments(bookId: string, page = 1, limit = 10): Promise<{
   comments: Comment[];
+  myComment: Comment | null;
   pagination: PaginationData;
 }> {
   // Biến { data } nhận giá trị từ await api.get<ApiEnvelope<Comment[]>>( `/books/${encode. const không gán lại; let có thể cập nhật.
-  const { data } = await api.get<ApiEnvelope<Comment[]>>(
+  const { data } = await api.get<ApiEnvelope<Comment[]> & { my_comment?: Comment | null }>(
     `/books/${encodeURIComponent(bookId)}/comments`,
     { params: { page, limit } },
   );
   // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: { comments: data.data, pagination: data.pagination ?? { total: data.data.length,.
   return {
     comments: data.data,
+    myComment: data.my_comment ?? null,
     pagination: data.pagination ?? { total: data.data.length, page, limit, totalPages: 1 },
   };
 }
@@ -338,17 +341,26 @@ export async function deleteBookComment(commentId: string): Promise<void> {
  * Tham số/props: page mặc định 1, limit mặc định 50.
  * Kết quả: trả giá trị hoặc giao diện cho thành phần/nơi gọi.
  */
-export async function fetchReaderBookmarks(page = 1, limit = 50): Promise<{
+export async function fetchReaderBookmarks(page = 1, limit = 50, bookId?: string): Promise<{
   bookmarks: Bookmark[];
   pagination: PaginationData;
 }> {
   // Biến { data } nhận giá trị từ await api.get<ApiEnvelope<Bookmark[]>>('/bookmarks', { . const không gán lại; let có thể cập nhật.
-  const { data } = await api.get<ApiEnvelope<Bookmark[]>>('/bookmarks', { params: { page, limit } });
+  const { data } = await api.get<ApiEnvelope<Bookmark[]>>('/bookmarks', { params: { page, limit, ...(bookId ? { book: bookId } : {}) } });
   // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: { bookmarks: data.data, pagination: data.pagination ?? { total: data.data.length.
   return {
     bookmarks: data.data,
     pagination: data.pagination ?? { total: data.data.length, page, limit, totalPages: 1 },
   };
+}
+
+export async function fetchAllReaderBookmarks(): Promise<Bookmark[]> {
+  const first = await fetchReaderBookmarks(1, 100);
+  const pages = await Promise.all(Array.from(
+    { length: Math.max(0, first.pagination.totalPages - 1) },
+    (_, index) => fetchReaderBookmarks(index + 2, 100),
+  ));
+  return [...first.bookmarks, ...pages.flatMap((result) => result.bookmarks)];
 }
 
 // Hàm deleteReaderBookmark: Bỏ lưu một bookmark của tài khoản đang đăng nhập.
@@ -401,6 +413,15 @@ export async function fetchReadingProgress(page = 1, limit = 50, search = '', bo
     progress: data.data,
     pagination: data.pagination ?? { total: data.data.length, page, limit: safeLimit, totalPages: 1 },
   };
+}
+
+export async function fetchAllReadingProgress(search = ''): Promise<ReadingProgress[]> {
+  const first = await fetchReadingProgress(1, 50, search);
+  const pages = await Promise.all(Array.from(
+    { length: Math.max(0, first.pagination.totalPages - 1) },
+    (_, index) => fetchReadingProgress(index + 2, 50, search),
+  ));
+  return [...first.progress, ...pages.flatMap((result) => result.progress)];
 }
 
 // Hàm deleteReadingProgress: Xóa một bộ đếm tiến độ đọc của tài khoản hiện tại.
@@ -854,6 +875,12 @@ export function errorMessage(error: unknown): string {
       return payload.violations.map(({ field, message }) => `${field}: ${message}`).join(' · ');
     }
     // if chỉ chạy nhánh này khi điều kiện payload?.message đúng.
+    if (payload?.message === 'Email delivery is unavailable because SMTP is not configured') {
+      return 'Chưa thể đăng ký vì máy chủ chưa cấu hình email xác minh. Vui lòng liên hệ quản trị viên.';
+    }
+    if (payload?.message === 'Email delivery is unavailable because the SMTP port is invalid') {
+      return 'Dịch vụ email xác minh đang cấu hình sai. Vui lòng liên hệ quản trị viên.';
+    }
     if (payload?.message) return payload.message;
     // if chỉ chạy nhánh này khi điều kiện !error.response đúng.
     if (!error.response) return 'Không kết nối được máy chủ. Hãy kiểm tra API đang chạy và VITE_API_URL.';
@@ -942,6 +969,34 @@ export async function signInAdmin(email: string, password: string): Promise<User
 }
 
 // Hàm fetchCurrentUser: Xác minh access token với API và trả hồ sơ dùng để phân quyền giao diện.
+export async function fetchReaderNotifications(page = 1, limit = 8): Promise<{
+  notifications: ReaderNotification[];
+  unreadCount: number;
+  pagination: PaginationData;
+}> {
+  const { data } = await api.get<ApiEnvelope<ReaderNotification[]> & { unread_count?: number }>(
+    '/notifications',
+    { params: { page, limit } },
+  );
+  return {
+    notifications: data.data,
+    unreadCount: data.unread_count || 0,
+    pagination: data.pagination ?? { total: data.data.length, page, limit, totalPages: 1 },
+  };
+}
+
+export async function markReaderNotificationRead(notificationId: string): Promise<ReaderNotification> {
+  const { data } = await api.patch<ApiEnvelope<ReaderNotification>>(
+    `/notifications/${encodeURIComponent(notificationId)}/read`,
+  );
+  return data.data;
+}
+
+export async function markAllReaderNotificationsRead(): Promise<number> {
+  const { data } = await api.patch<ApiEnvelope<{ updated_count: number }>>('/notifications/read-all');
+  return data.data.updated_count;
+}
+
 /**
  * Hàm/thành phần fetchCurrentUser: xử lý phần giao diện hoặc logic theo tên và trách nhiệm của nó.
  * Tham số/props: không có tham số.

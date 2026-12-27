@@ -38,7 +38,7 @@ const request = async (path, options = {}) => {
 
 // [HEALTH CHECK] Xác nhận API khởi động được mà không cần cấu hình cơ sở dữ liệu.
 test('health check is available without a database connection', async () => {
-    const { response, body } = await request('/');
+    const { response, body } = await request('/health');
     assert.equal(response.status, 200);
     assert.equal(body.status, 'success');
     assert.ok(response.headers.has('content-security-policy'));
@@ -135,7 +135,7 @@ test('authentication endpoints are rate limited', async () => {
 });
 
 // [BẢO VỆ API] Tải xuống, đọc chương và quản trị chặn request chưa có access token.
-test('private downloads, completion, subscription and admin routes require authentication', async () => {
+test('private downloads, completion, notifications, subscription and admin routes require authentication', async () => {
     const paths = [
         ['/api/v1/downloads/507f1f77bcf86cd799439011', 'GET'],
         ['/api/v1/books/507f1f77bcf86cd799439011/download', 'GET'],
@@ -151,7 +151,10 @@ test('private downloads, completion, subscription and admin routes require authe
         ['/api/v1/admin/book-import/import', 'POST'],
         ['/api/v1/admin/chapters', 'GET'],
         ['/api/v1/bookmarks', 'GET'],
-        ['/api/v1/reading-progress', 'GET']
+        ['/api/v1/reading-progress', 'GET'],
+        ['/api/v1/notifications', 'GET'],
+        ['/api/v1/notifications/read-all', 'PATCH'],
+        ['/api/v1/notifications/507f1f77bcf86cd799439011/read', 'PATCH']
     ];
     for (const [path, method] of paths) {
         const { response } = await request(path, {

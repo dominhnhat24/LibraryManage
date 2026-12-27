@@ -28,9 +28,10 @@ import { useAuth } from '../auth/AuthContext';
 import { ReaderSidebar } from '../components/ReaderSidebar';
 // Import { ReaderNotifications } từ ../components/ReaderNotifications để dùng trong giao diện.
 import { ReaderNotifications } from '../components/ReaderNotifications';
+import { Book3D } from '../components/Book3D';
 
 // Import { errorMessage, fetchPublicBooks, fetchReadableChapters, fetchReadingProgress } từ ../api/client để dùng trong giao diện.
-import { errorMessage, fetchPublicBooks, fetchReadableChapters, fetchReadingProgress } from '../api/client';
+import { errorMessage, fetchAllReadingProgress, fetchPublicBooks, fetchReadableChapters } from '../api/client';
 
 // Import type { Book as BookType, Chapter } từ ../types để dùng trong giao diện.
 import type { Book as BookType, Chapter } from '../types';
@@ -139,7 +140,7 @@ export function ReaderHome() {
     // if chỉ chạy nhánh này khi điều kiện orderedBooks.length === 0 đúng.
     if (orderedBooks.length === 0) return [];
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: Array.from({ length: Math.min(4, orderedBooks.length) }, (_, index) => orderedBo.
-    return Array.from({ length: Math.min(4, orderedBooks.length) }, (_, index) =>
+    return Array.from({ length: Math.min(3, orderedBooks.length) }, (_, index) =>
       orderedBooks[(bannerIndex + index) % orderedBooks.length]
     );
   }, [orderedBooks, bannerIndex]);
@@ -149,8 +150,7 @@ export function ReaderHome() {
   const displayedHero = visualBooks[0];
   // Biến firstReadableBook nhận giá trị từ displayedHero. const không gán lại; let có thể cập nhật.
   const firstReadableBook = displayedHero;
-  // Biến authorSummary nhận giá trị từ displayedHero ? cleanBookDescription(displayedHero.desc. const không gán lại; let có thể cập nhật.
-  const authorSummary = displayedHero
+  const bookSummary = displayedHero
     ? cleanBookDescription(displayedHero.description) || `Khám phá ${displayedHero.title} trong thư viện HarveyBook.`
     : '';
 
@@ -161,9 +161,9 @@ export function ReaderHome() {
     // Biến active nhận giá trị từ true. const không gán lại; let có thể cập nhật.
     let active = true;
     // Gọi/thực thi fetchReadingProgress với đối số để cập nhật logic/giao diện: fetchReadingProgress().then(({ progress }) => { if (active) setChaptersRead(prog
-    fetchReadingProgress().then(({ progress }) => {
+    fetchAllReadingProgress().then((progress) => {
       // if chỉ chạy nhánh này khi điều kiện active đúng.
-      if (active) setChaptersRead(progress.reduce((total, item) => total + (item.completed_chapter_count ?? 0), 0));
+      if (active) setChaptersRead(progress.reduce((total, item) => total + (item.total_chapter_reads ?? 0), 0));
     }).catch(() => { if (active) setChaptersRead(0); });
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: () => { active = false; }.
     return () => { active = false; };
@@ -261,11 +261,11 @@ export function ReaderHome() {
   if (!authLoading && !user) {
     // Biến guestCategories nhận giá trị từ [ { title: 'Văn học', description: 'Tiểu thuyết, truyện. const không gán lại; let có thể cập nhật.
     const guestCategories = [
-      { title: 'Văn học', description: 'Tiểu thuyết, truyện ngắn, truyện cổ điển', icon: Landmark },
-      { title: 'Kinh tế', description: 'Quản trị, đầu tư, kinh doanh', icon: TrendingUp },
-      { title: 'Khoa học', description: 'Công nghệ, tự nhiên, khám phá', icon: Brain },
-      { title: 'Lịch sử', description: 'Sự kiện, danh nhân, dòng chảy thời gian', icon: Compass },
-      { title: 'Tâm lý', description: 'Phát triển bản thân, kỹ năng sống', icon: Bookmark },
+      { title: 'Văn học', description: 'Tiểu thuyết, truyện ngắn, truyện cổ điển', icon: Landmark, genre: 'van_hoc_viet_nam' },
+      { title: 'Kinh tế', description: 'Quản trị, đầu tư, kinh doanh', icon: TrendingUp, genre: 'kinh_doanh' },
+      { title: 'Khoa học', description: 'Công nghệ, tự nhiên, khám phá', icon: Brain, genre: 'khoa_hoc' },
+      { title: 'Lịch sử', description: 'Sự kiện, danh nhân, dòng chảy thời gian', icon: Compass, genre: 'lich_su' },
+      { title: 'Tâm lý', description: 'Phát triển bản thân, kỹ năng sống', icon: Bookmark, genre: 'tam_ly_hoc' },
     ];
 
     // return kết thúc hàm và gửi giá trị về thành phần/nơi gọi: <div className="booknest-home booknest-guest-home"><div className="booknest-book.
@@ -287,7 +287,7 @@ export function ReaderHome() {
           <nav className="booknest-guest-topnav" aria-label="Điều hướng chính">
             <a href="#features">Giới thiệu</a>
             <Link to="/membership">Gói thành viên</Link>
-            <a href="#categories">Blog</a>
+            <a href="#categories">Thể loại</a>
             <Link to="/support">Liên hệ</Link>
             <Link className="booknest-guest-login" to="/login">Đăng nhập</Link>
           </nav>
@@ -317,7 +317,7 @@ export function ReaderHome() {
           <h2>Kho tàng tri thức</h2>
           <p className="booknest-guest-category-intro">Đa dạng thể loại sách cho mọi sở thích và nhu cầu.</p>
           <div className="booknest-guest-category-grid">
-            {guestCategories.map(({ title, description, icon: Icon }) => <Link to="/catalog" className="booknest-guest-category" key={title}>
+            {guestCategories.map(({ title, description, icon: Icon, genre }) => <Link to={`/catalog?genre=${encodeURIComponent(genre)}`} className="booknest-guest-category" key={title}>
               <span><Icon size={25} strokeWidth={1.5} /></span><div><strong>{title}</strong><small>{description}</small></div>
             </Link>)}
           </div>
@@ -415,25 +415,15 @@ export function ReaderHome() {
                   }`}
                 >
                   {visualBooks.map((book) => (
-                    <Link
-                      className="booknest-popular-card"
-                      to={book._id ? `/books/${encodeURIComponent(book._id)}` : '/catalog'}
+                    <Book3D
+                      author={book.author_name}
+                      category={book.genre?.replace(/_/g, ' ')}
+                      className="book3d-featured-card"
+                      coverUrl={book.cover_url}
+                      href={book._id ? `/books/${encodeURIComponent(book._id)}` : '/catalog'}
                       key={book._id ?? book.title}
-                    >
-                      <img
-                        className="booknest-cover-plain"
-                        src={book.cover_url || '/book-cover-placeholder.svg'}
-                        alt={book.title}
-                        onError={(event) => {
-                          // Gọi/thực thi biểu thức để cập nhật logic/giao diện: event.currentTarget.onerror = null
-                          event.currentTarget.onerror = null;
-                          // Gọi/thực thi biểu thức để cập nhật logic/giao diện: event.currentTarget.src = '/book-cover-placeholder.svg'
-                          event.currentTarget.src = '/book-cover-placeholder.svg';
-                        }}
-                      />
-
-                      <strong>{book.title}</strong>
-                    </Link>
+                      title={book.title}
+                    />
                   ))}
                 </div>
               </div>
@@ -445,15 +435,15 @@ export function ReaderHome() {
           {/* RIGHT PAGE */}
           <section className="booknest-right-page">
             <section className="booknest-featured-author">
-              <h2>Nhà văn nổi bật</h2>
+              <h2>Tiến độ đọc của bạn</h2>
               {displayedHero ? <>
                 <Link className="booknest-author-row" to={`/books/${encodeURIComponent(displayedHero._id)}`}>
                   <span className="booknest-author-copy"><strong>{displayedHero.author_name}</strong><small>Tác giả · {displayedHero.title}</small></span>
                   <ChevronRight size={22} />
                 </Link>
-                <p className="booknest-author-read">{chaptersRead.toLocaleString('vi-VN')} chương đã đọc</p>
-                <blockquote>{authorSummary.slice(0, 190)}{authorSummary.length > 190 ? '…' : ''}<cite>— {displayedHero.author_name}</cite></blockquote>
-              </> : <p className="booknest-home-empty">Thông tin tác giả sẽ hiển thị khi có sách trong thư viện.</p>}
+                <p className="booknest-author-read">{chaptersRead.toLocaleString('vi-VN')} chương bạn đã đọc trên toàn thư viện</p>
+                <div className="booknest-featured-summary"><strong>Giới thiệu sách</strong><p>{bookSummary.slice(0, 190)}{bookSummary.length > 190 ? '…' : ''}</p></div>
+              </> : <p className="booknest-home-empty">Tiến độ đọc sẽ hiển thị khi bạn bắt đầu đọc sách.</p>}
             </section>
 
             {/* CHAPTER LIST */}
@@ -475,14 +465,14 @@ export function ReaderHome() {
                       <strong>{chapter.title}</strong>
                       <p>{chapter.excerpt || `Chương ${chapter.chapter_number}`}</p>
                     </div>
-                    <time>{Math.max(1, Math.ceil((chapter.excerpt?.trim().split(/\s+/).length || 0) / 200))} phút</time>
+                    <span className="booknest-chapter-number">Chương {chapter.chapter_number}</span>
                   </Link>
                 ))}
                 {!loading && chapters.length === 0 && <p className="booknest-home-empty">Chưa có chương sách để hiển thị.</p>}
               </div>
             </section>
 
-            {loading && <span className="booknest-data-status">Updating library…</span>}
+            {loading && <span className="booknest-data-status">Đang cập nhật thư viện…</span>}
             {error && <span className="booknest-data-status is-error">{error}</span>}
           </section>
         </main>
