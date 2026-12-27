@@ -1,0 +1,483 @@
+import { createHotContext as __vite__createHotContext } from "/@vite/client";import.meta.hot = __vite__createHotContext("/src/pages/ReaderLibraryPage.tsx");import __vite__cjsImport0_react_jsxDevRuntime from "/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=59262274"; const jsxDEV = __vite__cjsImport0_react_jsxDevRuntime["jsxDEV"];
+import * as RefreshRuntime from "/@react-refresh";
+const inWebWorker = typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope;
+let prevRefreshReg;
+let prevRefreshSig;
+if (import.meta.hot && !inWebWorker) {
+  if (!window.$RefreshReg$) {
+    throw new Error(
+      "@vitejs/plugin-react can't detect preamble. Something is wrong."
+    );
+  }
+  prevRefreshReg = window.$RefreshReg$;
+  prevRefreshSig = window.$RefreshSig$;
+  window.$RefreshReg$ = RefreshRuntime.getRefreshReg("D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx");
+  window.$RefreshSig$ = RefreshRuntime.createSignatureFunctionForTransform;
+}
+var _s = $RefreshSig$();
+import __vite__cjsImport3_react from "/node_modules/.vite/deps/react.js?v=59262274"; const useEffect = __vite__cjsImport3_react["useEffect"]; const useMemo = __vite__cjsImport3_react["useMemo"]; const useState = __vite__cjsImport3_react["useState"];
+import { BookOpen, ChevronLeft, ChevronRight, GraduationCap, Grid2X2, List, Search } from "/node_modules/.vite/deps/lucide-react.js?v=59262274";
+import { useSearchParams } from "/node_modules/.vite/deps/react-router-dom.js?v=59262274";
+import { errorMessage, fetchPublicBooks } from "/src/api/client.ts";
+import { ReaderShell } from "/src/components/ReaderShell.tsx?t=1798127364631";
+import { Book3D } from "/src/components/Book3D.tsx?t=1798127512908";
+import "/src/pages/reader-library.css?t=1798128991717";
+const PAGE_SIZE = 10;
+const categories = [
+  { key: "van_hoc_viet_nam", label: "Văn học Việt Nam" },
+  { key: "truyen_ngan_viet_nam", label: "Truyện ngắn" },
+  { key: "tho_viet_nam", label: "Thơ Việt Nam" },
+  { key: "van_hoc_dan_gian", label: "Văn học dân gian" },
+  { key: "van_hoc_the_gioi", label: "Văn học thế giới" },
+  { key: "kinh_doanh", label: "Kinh doanh" },
+  { key: "phat_trien_ban_than", label: "Phát triển bản thân" },
+  { key: "tam_ly_hoc", label: "Tâm lý học" },
+  { key: "lich_su", label: "Lịch sử" },
+  { key: "khoa_hoc", label: "Khoa học" }
+];
+const isGenre = (value) => categories.some((category) => category.key === value);
+export function ReaderLibraryPage() {
+  _s();
+  const [searchParams] = useSearchParams();
+  const [booksByGenre, setBooksByGenre] = useState({});
+  const [totalsByGenre, setTotalsByGenre] = useState({});
+  const [query, setQuery] = useState(() => searchParams.get("search") || "");
+  const [debouncedQuery, setDebouncedQuery] = useState(() => searchParams.get("search") || "");
+  const [genreFilter, setGenreFilter] = useState(() => {
+    const genre = searchParams.get("genre");
+    return isGenre(genre) ? genre : "all";
+  });
+  const [pages, setPages] = useState({});
+  const [sort, setSort] = useState("title");
+  const [view, setView] = useState("grid");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const nextQuery = searchParams.get("search") || "";
+    setQuery(nextQuery);
+    const genre = searchParams.get("genre");
+    setGenreFilter(isGenre(genre) ? genre : "all");
+    setPages({});
+  }, [searchParams]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  useEffect(() => {
+    let active = true;
+    const selectedCategories = genreFilter === "all" ? categories : categories.filter((category) => category.key === genreFilter);
+    setLoading(true);
+    setError("");
+    const loadCatalogPages = async () => {
+      const results = await Promise.allSettled(selectedCategories.map(async (category) => {
+        const page = pages[category.key] || 1;
+        const result = await fetchPublicBooks(
+          debouncedQuery,
+          void 0,
+          page,
+          PAGE_SIZE,
+          category.key,
+          sort
+        );
+        return { category, page, result };
+      }));
+      if (!active) return;
+      const nextBooks = {};
+      const nextTotals = {};
+      const failures = [];
+      results.forEach((entry) => {
+        if (entry.status === "rejected") {
+          failures.push(entry.reason);
+          return;
+        }
+        const { category, page, result } = entry.value;
+        nextBooks[category.key] = result.books;
+        nextTotals[category.key] = result.pagination.total;
+        const lastPage = Math.max(1, result.pagination.totalPages);
+        if (page > lastPage) {
+          setPages((current) => ({ ...current, [category.key]: lastPage }));
+        }
+      });
+      setBooksByGenre(nextBooks);
+      setTotalsByGenre(nextTotals);
+      if (failures.length) {
+        setError(results.length === failures.length ? errorMessage(failures[0]) : "Một số danh mục chưa tải được. Hãy thử tải lại trang.");
+      }
+      setLoading(false);
+    };
+    void loadCatalogPages();
+    return () => {
+      active = false;
+    };
+  }, [debouncedQuery, genreFilter, pages, sort]);
+  const sections = useMemo(
+    () => categories.filter((category) => genreFilter === "all" || category.key === genreFilter).map((category) => ({
+      ...category,
+      books: booksByGenre[category.key] || [],
+      total: totalsByGenre[category.key] || 0,
+      page: pages[category.key] || 1
+    })).filter((category) => category.total > 0 || category.books.length > 0),
+    [booksByGenre, genreFilter, pages, totalsByGenre]
+  );
+  const totalCount = sections.reduce((total, section) => total + section.total, 0);
+  function changePage(category, page) {
+    setPages((current) => ({ ...current, [category]: page }));
+  }
+  return /* @__PURE__ */ jsxDEV(ReaderShell, { hideSearch: true, children: /* @__PURE__ */ jsxDEV("div", { className: "harvey-library", children: [
+    /* @__PURE__ */ jsxDEV("section", { className: "harvey-library-hero", children: [
+      /* @__PURE__ */ jsxDEV("div", { children: [
+        /* @__PURE__ */ jsxDEV("p", { className: "harvey-eyebrow", children: "HARVEYBOOK · TỦ SÁCH" }, void 0, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 153,
+          columnNumber: 11
+        }, this),
+        /* @__PURE__ */ jsxDEV("h1", { children: "Tủ sách" }, void 0, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 154,
+          columnNumber: 11
+        }, this),
+        /* @__PURE__ */ jsxDEV("p", { children: "Khám phá những tác phẩm hay, từ văn học Việt Nam đến các câu chuyện vượt thời gian." }, void 0, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 155,
+          columnNumber: 11
+        }, this)
+      ] }, void 0, true, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 152,
+        columnNumber: 9
+      }, this),
+      /* @__PURE__ */ jsxDEV("div", { className: "harvey-library-quote", "aria-hidden": "true", children: [
+        /* @__PURE__ */ jsxDEV("div", { className: "harvey-book-illustration", children: [
+          /* @__PURE__ */ jsxDEV(BookOpen, { size: 70, strokeWidth: 1 }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 158,
+            columnNumber: 53
+          }, this),
+          /* @__PURE__ */ jsxDEV("span", { children: [
+            /* @__PURE__ */ jsxDEV("i", {}, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 158,
+              columnNumber: 97
+            }, this),
+            /* @__PURE__ */ jsxDEV("i", {}, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 158,
+              columnNumber: 102
+            }, this),
+            /* @__PURE__ */ jsxDEV("i", {}, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 158,
+              columnNumber: 107
+            }, this)
+          ] }, void 0, true, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 158,
+            columnNumber: 91
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 158,
+          columnNumber: 11
+        }, this),
+        /* @__PURE__ */ jsxDEV("blockquote", { children: [
+          "“Mỗi cuốn sách là một cánh cửa mở ra một thế giới mới.”",
+          /* @__PURE__ */ jsxDEV("small", { children: "— HarveyBook" }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 159,
+            columnNumber: 78
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 159,
+          columnNumber: 11
+        }, this)
+      ] }, void 0, true, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 157,
+        columnNumber: 9
+      }, this)
+    ] }, void 0, true, {
+      fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+      lineNumber: 151,
+      columnNumber: 7
+    }, this),
+    /* @__PURE__ */ jsxDEV("div", { className: "harvey-library-toolbar", children: [
+      /* @__PURE__ */ jsxDEV("section", { className: "harvey-category-filter", "aria-label": "Lọc theo danh mục sách", children: /* @__PURE__ */ jsxDEV("div", { className: "harvey-genre-pills", children: [
+        /* @__PURE__ */ jsxDEV("button", { className: genreFilter === "all" ? "is-active" : "", onClick: () => {
+          setGenreFilter("all");
+          setPages({});
+        }, type: "button", children: "Tất cả" }, void 0, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 166,
+          columnNumber: 13
+        }, this),
+        categories.map((category) => /* @__PURE__ */ jsxDEV("button", { className: genreFilter === category.key ? "is-active" : "", onClick: () => {
+          setGenreFilter(category.key);
+          setPages({});
+        }, type: "button", children: category.label }, category.key, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 167,
+          columnNumber: 43
+        }, this))
+      ] }, void 0, true, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 165,
+        columnNumber: 11
+      }, this) }, void 0, false, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 164,
+        columnNumber: 9
+      }, this),
+      /* @__PURE__ */ jsxDEV("div", { className: "harvey-search-area", children: /* @__PURE__ */ jsxDEV("section", { className: "harvey-search-controls", "aria-label": "Tìm kiếm và sắp xếp sách", children: [
+        /* @__PURE__ */ jsxDEV("label", { className: "harvey-library-search", children: [
+          /* @__PURE__ */ jsxDEV(Search, { size: 16 }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 172,
+            columnNumber: 54
+          }, this),
+          /* @__PURE__ */ jsxDEV("input", { "aria-label": "Tìm sách hoặc tác giả", onChange: (event) => {
+            setQuery(event.target.value);
+            setPages({});
+          }, placeholder: "Tìm tên sách, tác giả...", value: query }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 172,
+            columnNumber: 74
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 172,
+          columnNumber: 13
+        }, this),
+        /* @__PURE__ */ jsxDEV("label", { className: "harvey-sort", children: /* @__PURE__ */ jsxDEV("select", { "aria-label": "Sắp xếp sách", onChange: (event) => setSort(event.target.value), value: sort, children: [
+          /* @__PURE__ */ jsxDEV("option", { value: "title", children: "Tên sách" }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 173,
+            columnNumber: 163
+          }, this),
+          /* @__PURE__ */ jsxDEV("option", { value: "newest", children: "Mới thêm" }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 173,
+            columnNumber: 202
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 173,
+          columnNumber: 44
+        }, this) }, void 0, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 173,
+          columnNumber: 13
+        }, this),
+        /* @__PURE__ */ jsxDEV("div", { className: "harvey-view-toggle", children: [
+          /* @__PURE__ */ jsxDEV("button", { "aria-label": "Xem dạng lưới", className: view === "grid" ? "is-active" : "", onClick: () => setView("grid"), type: "button", children: /* @__PURE__ */ jsxDEV(Grid2X2, { size: 16 }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 174,
+            columnNumber: 177
+          }, this) }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 174,
+            columnNumber: 49
+          }, this),
+          /* @__PURE__ */ jsxDEV("button", { "aria-label": "Xem dạng danh sách", className: view === "list" ? "is-active" : "", onClick: () => setView("list"), type: "button", children: /* @__PURE__ */ jsxDEV(List, { size: 16 }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 174,
+            columnNumber: 340
+          }, this) }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 174,
+            columnNumber: 207
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 174,
+          columnNumber: 13
+        }, this)
+      ] }, void 0, true, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 171,
+        columnNumber: 11
+      }, this) }, void 0, false, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 170,
+        columnNumber: 9
+      }, this)
+    ] }, void 0, true, {
+      fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+      lineNumber: 163,
+      columnNumber: 7
+    }, this),
+    /* @__PURE__ */ jsxDEV("p", { className: "harvey-library-count", children: [
+      totalCount.toLocaleString("vi-VN"),
+      " cuốn sách"
+    ] }, void 0, true, {
+      fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+      lineNumber: 179,
+      columnNumber: 7
+    }, this),
+    error && /* @__PURE__ */ jsxDEV("div", { className: "shelf-message is-error", role: "alert", children: error }, void 0, false, {
+      fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+      lineNumber: 180,
+      columnNumber: 17
+    }, this),
+    loading ? /* @__PURE__ */ jsxDEV("div", { className: "shelf-message", role: "status", children: "Đang tải sách…" }, void 0, false, {
+      fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+      lineNumber: 181,
+      columnNumber: 18
+    }, this) : sections.length ? sections.map((section) => {
+      const totalPages = Math.ceil(section.total / PAGE_SIZE);
+      const page = Math.min(section.page, Math.max(1, totalPages));
+      return /* @__PURE__ */ jsxDEV("section", { className: `harvey-shelf-section ${view === "list" ? "is-list" : ""}`, children: [
+        /* @__PURE__ */ jsxDEV("header", { children: [
+          /* @__PURE__ */ jsxDEV("div", { children: [
+            /* @__PURE__ */ jsxDEV(BookOpen, { size: 18 }, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 185,
+              columnNumber: 24
+            }, this),
+            /* @__PURE__ */ jsxDEV("h2", { children: section.label }, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 185,
+              columnNumber: 46
+            }, this),
+            /* @__PURE__ */ jsxDEV("span", { children: [
+              section.total,
+              " cuốn"
+            ] }, void 0, true, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 185,
+              columnNumber: 70
+            }, this)
+          ] }, void 0, true, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 185,
+            columnNumber: 19
+          }, this),
+          /* @__PURE__ */ jsxDEV("span", { className: "harvey-shelf-page", children: totalPages > 1 ? `${page} / ${totalPages}` : "" }, void 0, false, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 185,
+            columnNumber: 109
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 185,
+          columnNumber: 11
+        }, this),
+        /* @__PURE__ */ jsxDEV("div", { className: "harvey-shelf-grid", children: section.books.map(
+          (book) => /* @__PURE__ */ jsxDEV(
+            Book3D,
+            {
+              author: book.author_name,
+              category: book.genre?.replace(/_/g, " "),
+              className: "harvey-book-card",
+              coverUrl: book.cover_url,
+              href: `/books/${encodeURIComponent(book._id)}`,
+              layout: view,
+              title: book.title
+            },
+            book._id,
+            false,
+            {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 186,
+              columnNumber: 75
+            },
+            this
+          )
+        ) }, void 0, false, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 186,
+          columnNumber: 11
+        }, this),
+        totalPages > 1 && /* @__PURE__ */ jsxDEV("nav", { className: "harvey-pagination", "aria-label": `Phân trang ${section.label}`, children: [
+          /* @__PURE__ */ jsxDEV("button", { disabled: page <= 1 || loading, onClick: () => changePage(section.key, page - 1), type: "button", children: [
+            /* @__PURE__ */ jsxDEV(ChevronLeft, { size: 15 }, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 197,
+              columnNumber: 117
+            }, this),
+            " Trước"
+          ] }, void 0, true, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 197,
+            columnNumber: 13
+          }, this),
+          /* @__PURE__ */ jsxDEV("span", { "aria-live": "polite", children: [
+            "Trang ",
+            page,
+            " / ",
+            totalPages
+          ] }, void 0, true, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 198,
+            columnNumber: 13
+          }, this),
+          /* @__PURE__ */ jsxDEV("button", { disabled: page >= totalPages || loading, onClick: () => changePage(section.key, page + 1), type: "button", children: [
+            "Tiếp ",
+            /* @__PURE__ */ jsxDEV(ChevronRight, { size: 15 }, void 0, false, {
+              fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+              lineNumber: 199,
+              columnNumber: 131
+            }, this)
+          ] }, void 0, true, {
+            fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+            lineNumber: 199,
+            columnNumber: 13
+          }, this)
+        ] }, void 0, true, {
+          fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+          lineNumber: 196,
+          columnNumber: 30
+        }, this)
+      ] }, section.key, true, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 184,
+        columnNumber: 16
+      }, this);
+    }) : /* @__PURE__ */ jsxDEV("div", { className: "shelf-message", children: [
+      /* @__PURE__ */ jsxDEV(GraduationCap, { size: 23 }, void 0, false, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 202,
+        columnNumber: 43
+      }, this),
+      /* @__PURE__ */ jsxDEV("span", { children: "Chưa có sách trong thể loại này." }, void 0, false, {
+        fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+        lineNumber: 202,
+        columnNumber: 70
+      }, this)
+    ] }, void 0, true, {
+      fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+      lineNumber: 202,
+      columnNumber: 12
+    }, this)
+  ] }, void 0, true, {
+    fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+    lineNumber: 150,
+    columnNumber: 5
+  }, this) }, void 0, false, {
+    fileName: "D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx",
+    lineNumber: 149,
+    columnNumber: 10
+  }, this);
+}
+_s(ReaderLibraryPage, "fdyd2mzhVSGCn+wLdGvou0ls/w0=", false, function() {
+  return [useSearchParams];
+});
+_c = ReaderLibraryPage;
+var _c;
+$RefreshReg$(_c, "ReaderLibraryPage");
+if (import.meta.hot && !inWebWorker) {
+  window.$RefreshReg$ = prevRefreshReg;
+  window.$RefreshSig$ = prevRefreshSig;
+}
+if (import.meta.hot && !inWebWorker) {
+  RefreshRuntime.__hmr_import(import.meta.url).then((currentExports) => {
+    RefreshRuntime.registerExportsForReactRefresh("D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx", currentExports);
+    import.meta.hot.accept((nextExports) => {
+      if (!nextExports) return;
+      const invalidateMessage = RefreshRuntime.validateRefreshBoundaryAndEnqueueUpdate("D:/DNTU/HK1_Nam4_2026/Web_API/LibraryManage/admin-web/src/pages/ReaderLibraryPage.tsx", currentExports, nextExports);
+      if (invalidateMessage) import.meta.hot.invalidate(invalidateMessage);
+    });
+  });
+}
+
+//# sourceMappingURL=data:application/json;base64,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SC9IO0FBQUE7QUFBQTtBQUFBO0FBQUEsZUFJbkI7QUFBQSxXQWhCMEZ1QixRQUFRcEUsS0FBN0Y7QUFBQTtBQUFBO0FBQUE7QUFBQSxhQWlCUDtBQUFBLElBQ0YsQ0FBQyxJQUFJLHVCQUFDLFNBQUksV0FBVSxpQkFBZ0I7QUFBQSw2QkFBQyxpQkFBYyxNQUFNLE1BQXJCO0FBQUE7QUFBQTtBQUFBO0FBQUEsYUFBd0I7QUFBQSxNQUFHLHVCQUFDLFVBQUssZ0RBQU47QUFBQTtBQUFBO0FBQUE7QUFBQSxhQUFzQztBQUFBLFNBQWhHO0FBQUE7QUFBQTtBQUFBO0FBQUEsV0FBdUc7QUFBQSxPQXBEOUc7QUFBQTtBQUFBO0FBQUE7QUFBQSxTQXFEQSxLQXRESztBQUFBO0FBQUE7QUFBQTtBQUFBLFNBdURQO0FBQ0Y7QUFBQ08sR0FoS2VELG1CQUFpQjtBQUFBLFVBQ1JiLGVBQWU7QUFBQTtBQUFBLEtBRHhCYTtBQUFpQixJQUFBNEU7QUFBQSxhQUFBQSxJQUFBIiwibmFtZXMiOlsidXNlRWZmZWN0IiwidXNlTWVtbyIsInVzZVN0YXRlIiwiQm9va09wZW4iLCJDaGV2cm9uTGVmdCIsIkNoZXZyb25SaWdodCIsIkdyYWR1YXRpb25DYXAiLCJHcmlkMlgyIiwiTGlzdCIsIlNlYXJjaCIsInVzZVNlYXJjaFBhcmFtcyIsImVycm9yTWVzc2FnZSIsImZldGNoUHVibGljQm9va3MiLCJSZWFkZXJTaGVsbCIsIkJvb2szRCIsIlBBR0VfU0laRSIsImNhdGVnb3JpZXMiLCJrZXkiLCJsYWJlbCIsImlzR2VucmUiLCJ2YWx1ZSIsInNvbWUiLCJjYXRlZ29yeSIsIlJlYWRlckxpYnJhcnlQYWdlIiwiX3MiLCJzZWFyY2hQYXJhbXMiLCJib29rc0J5R2VucmUiLCJzZXRCb29rc0J5R2VucmUiLCJ0b3RhbHNCeUdlbnJlIiwic2V0VG90YWxzQnlHZW5yZSIsInF1ZXJ5Iiwic2V0UXVlcnkiLCJnZXQiLCJkZWJvdW5jZWRRdWVyeSIsInNldERlYm91bmNlZFF1ZXJ5IiwiZ2VucmVGaWx0ZXIiLCJzZXRHZW5yZUZpbHRlciIsImdlbnJlIiwicGFnZXMiLCJzZXRQYWdlcyIsInNvcnQiLCJzZXRTb3J0IiwidmlldyIsInNldFZpZXciLCJsb2FkaW5nIiwic2V0TG9hZGluZyIsImVycm9yIiwic2V0RXJyb3IiLCJuZXh0UXVlcnkiLCJ0aW1lciIsIndpbmRvdyIsInNldFRpbWVvdXQiLCJ0cmltIiwiY2xlYXJUaW1lb3V0IiwiYWN0aXZlIiwic2VsZWN0ZWRDYXRlZ29yaWVzIiwiZmlsdGVyIiwibG9hZENhdGFsb2dQYWdlcyIsInJlc3VsdHMiLCJQcm9taXNlIiwiYWxsU2V0dGxlZCIsIm1hcCIsInBhZ2UiLCJyZXN1bHQiLCJ1bmRlZmluZWQiLCJuZXh0Qm9va3MiLCJuZXh0VG90YWxzIiwiZmFpbHVyZXMiLCJmb3JFYWNoIiwiZW50cnkiLCJzdGF0dXMiLCJwdXNoIiwicmVhc29uIiwiYm9va3MiLCJwYWdpbmF0aW9uIiwidG90YWwiLCJsYXN0UGFnZSIsIk1hdGgiLCJtYXgiLCJ0b3RhbFBhZ2VzIiwiY3VycmVudCIsImxlbmd0aCIsInNlY3Rpb25zIiwidG90YWxDb3VudCIsInJlZHVjZSIsInNlY3Rpb24iLCJjaGFuZ2VQYWdlIiwiZXZlbnQiLCJ0YXJnZXQiLCJ0b0xvY2FsZVN0cmluZyIsImNlaWwiLCJtaW4iLCJib29rIiwiYXV0aG9yX25hbWUiLCJyZXBsYWNlIiwiY292ZXJfdXJsIiwiZW5jb2RlVVJJQ29tcG9uZW50IiwiX2lkIiwidGl0bGUiLCJfYyJdLCJpZ25vcmVMaXN0IjpbXSwic291cmNlcyI6WyJSZWFkZXJMaWJyYXJ5UGFnZS50c3giXSwic291cmNlc0NvbnRlbnQiOlsiaW1wb3J0IHsgdXNlRWZmZWN0LCB1c2VNZW1vLCB1c2VTdGF0ZSB9IGZyb20gJ3JlYWN0JztcbmltcG9ydCB7IEJvb2tPcGVuLCBDaGV2cm9uTGVmdCwgQ2hldnJvblJpZ2h0LCBHcmFkdWF0aW9uQ2FwLCBHcmlkMlgyLCBMaXN0LCBTZWFyY2ggfSBmcm9tICdsdWNpZGUtcmVhY3QnO1xuaW1wb3J0IHsgdXNlU2VhcmNoUGFyYW1zIH0gZnJvbSAncmVhY3Qtcm91dGVyLWRvbSc7XG5pbXBvcnQgeyBlcnJvck1lc3NhZ2UsIGZldGNoUHVibGljQm9va3MgfSBmcm9tICcuLi9hcGkvY2xpZW50JztcbmltcG9ydCB0eXBlIHsgQm9vayB9IGZyb20gJy4uL3R5cGVzJztcbmltcG9ydCB7IFJlYWRlclNoZWxsIH0gZnJvbSAnLi4vY29tcG9uZW50cy9SZWFkZXJTaGVsbCc7XG5pbXBvcnQgeyBCb29rM0QgfSBmcm9tICcuLi9jb21wb25lbnRzL0Jvb2szRCc7XG5pbXBvcnQgJy4vcmVhZGVyLWxpYnJhcnkuY3NzJztcblxuY29uc3QgUEFHRV9TSVpFID0gMTA7XG5jb25zdCBjYXRlZ29yaWVzOiBBcnJheTx7IGtleTogTm9uTnVsbGFibGU8Qm9va1snZ2VucmUnXT47IGxhYmVsOiBzdHJpbmcgfT4gPSBbXG4gIHsga2V5OiAndmFuX2hvY192aWV0X25hbScsIGxhYmVsOiAnVsSDbiBo4buNYyBWaeG7h3QgTmFtJyB9LFxuICB7IGtleTogJ3RydXllbl9uZ2FuX3ZpZXRfbmFtJywgbGFiZWw6ICdUcnV54buHbiBuZ+G6r24nIH0sXG4gIHsga2V5OiAndGhvX3ZpZXRfbmFtJywgbGFiZWw6ICdUaMahIFZp4buHdCBOYW0nIH0sXG4gIHsga2V5OiAndmFuX2hvY19kYW5fZ2lhbicsIGxhYmVsOiAnVsSDbiBo4buNYyBkw6JuIGdpYW4nIH0sXG4gIHsga2V5OiAndmFuX2hvY190aGVfZ2lvaScsIGxhYmVsOiAnVsSDbiBo4buNYyB0aOG6vyBnaeG7m2knIH0sXG4gIHsga2V5OiAna2luaF9kb2FuaCcsIGxhYmVsOiAnS2luaCBkb2FuaCcgfSxcbiAgeyBrZXk6ICdwaGF0X3RyaWVuX2Jhbl90aGFuJywgbGFiZWw6ICdQaMOhdCB0cmnhu4NuIGLhuqNuIHRow6JuJyB9LFxuICB7IGtleTogJ3RhbV9seV9ob2MnLCBsYWJlbDogJ1TDom0gbMO9IGjhu41jJyB9LFxuICB7IGtleTogJ2xpY2hfc3UnLCBsYWJlbDogJ0zhu4tjaCBz4butJyB9LFxuICB7IGtleTogJ2tob2FfaG9jJywgbGFiZWw6ICdLaG9hIGjhu41jJyB9LFxuXTtcbmNvbnN0IGlzR2VucmUgPSAodmFsdWU6IHN0cmluZyB8IG51bGwpOiB2YWx1ZSBpcyBOb25OdWxsYWJsZTxCb29rWydnZW5yZSddPiA9PlxuICBjYXRlZ29yaWVzLnNvbWUoKGNhdGVnb3J5KSA9PiBjYXRlZ29yeS5rZXkgPT09IHZhbHVlKTtcblxuZXhwb3J0IGZ1bmN0aW9uIFJlYWRlckxpYnJhcnlQYWdlKCkge1xuICBjb25zdCBbc2VhcmNoUGFyYW1zXSA9IHVzZVNlYXJjaFBhcmFtcygpO1xuICBjb25zdCBbYm9va3NCeUdlbnJlLCBzZXRCb29rc0J5R2VucmVdID0gdXNlU3RhdGU8UmVjb3JkPHN0cmluZywgQm9va1tdPj4oe30pO1xuICBjb25zdCBbdG90YWxzQnlHZW5yZSwgc2V0VG90YWxzQnlHZW5yZV0gPSB1c2VTdGF0ZTxSZWNvcmQ8c3RyaW5nLCBudW1iZXI+Pih7fSk7XG4gIGNvbnN0IFtxdWVyeSwgc2V0UXVlcnldID0gdXNlU3RhdGUoKCkgPT4gc2VhcmNoUGFyYW1zLmdldCgnc2VhcmNoJykgfHwgJycpO1xuICBjb25zdCBbZGVib3VuY2VkUXVlcnksIHNldERlYm91bmNlZFF1ZXJ5XSA9IHVzZVN0YXRlKCgpID0+IHNlYXJjaFBhcmFtcy5nZXQoJ3NlYXJjaCcpIHx8ICcnKTtcbiAgY29uc3QgW2dlbnJlRmlsdGVyLCBzZXRHZW5yZUZpbHRlcl0gPSB1c2VTdGF0ZSgoKSA9PiB7XG4gICAgY29uc3QgZ2VucmUgPSBzZWFyY2hQYXJhbXMuZ2V0KCdnZW5yZScpO1xuICAgIHJldHVybiBpc0dlbnJlKGdlbnJlKSA/IGdlbnJlIDogJ2FsbCc7XG4gIH0pO1xuICBjb25zdCBbcGFnZXMsIHNldFBhZ2VzXSA9IHVzZVN0YXRlPFJlY29yZDxzdHJpbmcsIG51bWJlcj4+KHt9KTtcbiAgY29uc3QgW3NvcnQsIHNldFNvcnRdID0gdXNlU3RhdGU8J3RpdGxlJyB8ICduZXdlc3QnPigndGl0bGUnKTtcbiAgY29uc3QgW3ZpZXcsIHNldFZpZXddID0gdXNlU3RhdGU8J2dyaWQnIHwgJ2xpc3QnPignZ3JpZCcpO1xuICBjb25zdCBbbG9hZGluZywgc2V0TG9hZGluZ10gPSB1c2VTdGF0ZSh0cnVlKTtcbiAgY29uc3QgW2Vycm9yLCBzZXRFcnJvcl0gPSB1c2VTdGF0ZSgnJyk7XG5cbiAgdXNlRWZmZWN0KCgpID0+IHtcbiAgICBjb25zdCBuZXh0UXVlcnkgPSBzZWFyY2hQYXJhbXMuZ2V0KCdzZWFyY2gnKSB8fCAnJztcbiAgICBzZXRRdWVyeShuZXh0UXVlcnkpO1xuICAgIGNvbnN0IGdlbnJlID0gc2VhcmNoUGFyYW1zLmdldCgnZ2VucmUnKTtcbiAgICBzZXRHZW5yZUZpbHRlcihpc0dlbnJlKGdlbnJlKSA/IGdlbnJlIDogJ2FsbCcpO1xuICAgIHNldFBhZ2VzKHt9KTtcbiAgfSwgW3NlYXJjaFBhcmFtc10pO1xuXG4gIHVzZUVmZmVjdCgoKSA9PiB7XG4gICAgY29uc3QgdGltZXIgPSB3aW5kb3cuc2V0VGltZW91dCgoKSA9PiBzZXREZWJvdW5jZWRRdWVyeShxdWVyeS50cmltKCkpLCAyNTApO1xuICAgIHJldHVybiAoKSA9PiB3aW5kb3cuY2xlYXJUaW1lb3V0KHRpbWVyKTtcbiAgfSwgW3F1ZXJ5XSk7XG5cbiAgdXNlRWZmZWN0KCgpID0+IHtcbiAgICBsZXQgYWN0aXZlID0gdHJ1ZTtcbiAgICBjb25zdCBzZWxlY3RlZENhdGVnb3JpZXMgPSBnZW5yZUZpbHRlciA9PT0gJ2FsbCdcbiAgICAgID8gY2F0ZWdvcmllc1xuICAgICAgOiBjYXRlZ29yaWVzLmZpbHRlcigoY2F0ZWdvcnkpID0+IGNhdGVnb3J5LmtleSA9PT0gZ2VucmVGaWx0ZXIpO1xuXG4gICAgc2V0TG9hZGluZyh0cnVlKTtcbiAgICBzZXRFcnJvcignJyk7XG5cbiAgICBjb25zdCBsb2FkQ2F0YWxvZ1BhZ2VzID0gYXN5bmMgKCkgPT4ge1xuICAgICAgY29uc3QgcmVzdWx0cyA9IGF3YWl0IFByb21pc2UuYWxsU2V0dGxlZChzZWxlY3RlZENhdGVnb3JpZXMubWFwKGFzeW5jIChjYXRlZ29yeSkgPT4ge1xuICAgICAgICBjb25zdCBwYWdlID0gcGFnZXNbY2F0ZWdvcnkua2V5XSB8fCAxO1xuICAgICAgICBjb25zdCByZXN1bHQgPSBhd2FpdCBmZXRjaFB1YmxpY0Jvb2tzKFxuICAgICAgICAgIGRlYm91bmNlZFF1ZXJ5LFxuICAgICAgICAgIHVuZGVmaW5lZCxcbiAgICAgICAgICBwYWdlLFxuICAgICAgICAgIFBBR0VfU0laRSxcbiAgICAgICAgICBjYXRlZ29yeS5rZXksXG4gICAgICAgICAgc29ydCxcbiAgICAgICAgKTtcbiAgICAgICAgcmV0dXJuIHsgY2F0ZWdvcnksIHBhZ2UsIHJlc3VsdCB9O1xuICAgICAgfSkpO1xuXG4gICAgICBpZiAoIWFjdGl2ZSkgcmV0dXJuO1xuXG4gICAgICBjb25zdCBuZXh0Qm9va3M6IFJlY29yZDxzdHJpbmcsIEJvb2tbXT4gPSB7fTtcbiAgICAgIGNvbnN0IG5leHRUb3RhbHM6IFJlY29yZDxzdHJpbmcsIG51bWJlcj4gPSB7fTtcbiAgICAgIGNvbnN0IGZhaWx1cmVzOiB1bmtub3duW10gPSBbXTtcblxuICAgICAgcmVzdWx0cy5mb3JFYWNoKChlbnRyeSkgPT4ge1xuICAgICAgICBpZiAoZW50cnkuc3RhdHVzID09PSAncmVqZWN0ZWQnKSB7XG4gICAgICAgICAgZmFpbHVyZXMucHVzaChlbnRyeS5yZWFzb24pO1xuICAgICAgICAgIHJldHVybjtcbiAgICAgICAgfVxuXG4gICAgICAgIGNvbnN0IHsgY2F0ZWdvcnksIHBhZ2UsIHJlc3VsdCB9ID0gZW50cnkudmFsdWU7XG4gICAgICAgIG5leHRCb29rc1tjYXRlZ29yeS5rZXldID0gcmVzdWx0LmJvb2tzO1xuICAgICAgICBuZXh0VG90YWxzW2NhdGVnb3J5LmtleV0gPSByZXN1bHQucGFnaW5hdGlvbi50b3RhbDtcbiAgICAgICAgY29uc3QgbGFzdFBhZ2UgPSBNYXRoLm1heCgxLCByZXN1bHQucGFnaW5hdGlvbi50b3RhbFBhZ2VzKTtcbiAgICAgICAgaWYgKHBhZ2UgPiBsYXN0UGFnZSkge1xuICAgICAgICAgIHNldFBhZ2VzKChjdXJyZW50KSA9PiAoeyAuLi5jdXJyZW50LCBbY2F0ZWdvcnkua2V5XTogbGFzdFBhZ2UgfSkpO1xuICAgICAgICB9XG4gICAgICB9KTtcblxuICAgICAgc2V0Qm9va3NCeUdlbnJlKG5leHRCb29rcyk7XG4gICAgICBzZXRUb3RhbHNCeUdlbnJlKG5leHRUb3RhbHMpO1xuICAgICAgaWYgKGZhaWx1cmVzLmxlbmd0aCkge1xuICAgICAgICBzZXRFcnJvcihyZXN1bHRzLmxlbmd0aCA9PT0gZmFpbHVyZXMubGVuZ3RoXG4gICAgICAgICAgPyBlcnJvck1lc3NhZ2UoZmFpbHVyZXNbMF0pXG4gICAgICAgICAgOiAnTeG7mXQgc+G7kSBkYW5oIG3hu6VjIGNoxrBhIHThuqNpIMSRxrDhu6NjLiBIw6N5IHRo4butIHThuqNpIGzhuqFpIHRyYW5nLicpO1xuICAgICAgfVxuICAgICAgc2V0TG9hZGluZyhmYWxzZSk7XG4gICAgfTtcblxuICAgIHZvaWQgbG9hZENhdGFsb2dQYWdlcygpO1xuICAgIHJldHVybiAoKSA9PiB7IGFjdGl2ZSA9IGZhbHNlOyB9O1xuICB9LCBbZGVib3VuY2VkUXVlcnksIGdlbnJlRmlsdGVyLCBwYWdlcywgc29ydF0pO1xuXG4gIGNvbnN0IHNlY3Rpb25zID0gdXNlTWVtbygoKSA9PiBjYXRlZ29yaWVzXG4gICAgLmZpbHRlcigoY2F0ZWdvcnkpID0+IGdlbnJlRmlsdGVyID09PSAnYWxsJyB8fCBjYXRlZ29yeS5rZXkgPT09IGdlbnJlRmlsdGVyKVxuICAgIC5tYXAoKGNhdGVnb3J5KSA9PiAoe1xuICAgICAgLi4uY2F0ZWdvcnksXG4gICAgICBib29rczogYm9va3NCeUdlbnJlW2NhdGVnb3J5LmtleV0gfHwgW10sXG4gICAgICB0b3RhbDogdG90YWxzQnlHZW5yZVtjYXRlZ29yeS5rZXldIHx8IDAsXG4gICAgICBwYWdlOiBwYWdlc1tjYXRlZ29yeS5rZXldIHx8IDEsXG4gICAgfSkpXG4gICAgLmZpbHRlcigoY2F0ZWdvcnkpID0+IGNhdGVnb3J5LnRvdGFsID4gMCB8fCBjYXRlZ29yeS5ib29rcy5sZW5ndGggPiAwKSxcbiAgW2Jvb2tzQnlHZW5yZSwgZ2VucmVGaWx0ZXIsIHBhZ2VzLCB0b3RhbHNCeUdlbnJlXSk7XG5cbiAgY29uc3QgdG90YWxDb3VudCA9IHNlY3Rpb25zLnJlZHVjZSgodG90YWwsIHNlY3Rpb24pID0+IHRvdGFsICsgc2VjdGlvbi50b3RhbCwgMCk7XG5cbiAgZnVuY3Rpb24gY2hhbmdlUGFnZShjYXRlZ29yeTogc3RyaW5nLCBwYWdlOiBudW1iZXIpIHtcbiAgICBzZXRQYWdlcygoY3VycmVudCkgPT4gKHsgLi4uY3VycmVudCwgW2NhdGVnb3J5XTogcGFnZSB9KSk7XG4gIH1cblxuICByZXR1cm4gPFJlYWRlclNoZWxsIGhpZGVTZWFyY2g+XG4gICAgPGRpdiBjbGFzc05hbWU9XCJoYXJ2ZXktbGlicmFyeVwiPlxuICAgICAgPHNlY3Rpb24gY2xhc3NOYW1lPVwiaGFydmV5LWxpYnJhcnktaGVyb1wiPlxuICAgICAgICA8ZGl2PlxuICAgICAgICAgIDxwIGNsYXNzTmFtZT1cImhhcnZleS1leWVicm93XCI+SEFSVkVZQk9PSyDCtyBU4bumIFPDgUNIPC9wPlxuICAgICAgICAgIDxoMT5U4bunIHPDoWNoPC9oMT5cbiAgICAgICAgICA8cD5LaMOhbSBwaMOhIG5o4buvbmcgdMOhYyBwaOG6qW0gaGF5LCB04burIHbEg24gaOG7jWMgVmnhu4d0IE5hbSDEkeG6v24gY8OhYyBjw6J1IGNodXnhu4duIHbGsOG7o3QgdGjhu51pIGdpYW4uPC9wPlxuICAgICAgICA8L2Rpdj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoYXJ2ZXktbGlicmFyeS1xdW90ZVwiIGFyaWEtaGlkZGVuPVwidHJ1ZVwiPlxuICAgICAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGFydmV5LWJvb2staWxsdXN0cmF0aW9uXCI+PEJvb2tPcGVuIHNpemU9ezcwfSBzdHJva2VXaWR0aD17MX0gLz48c3Bhbj48aSAvPjxpIC8+PGkgLz48L3NwYW4+PC9kaXY+XG4gICAgICAgICAgPGJsb2NrcXVvdGU+4oCcTeG7l2kgY3Xhu5FuIHPDoWNoIGzDoCBt4buZdCBjw6FuaCBj4butYSBt4bufIHJhIG3hu5l0IHRo4bq/IGdp4bubaSBt4bubaS7igJ08c21hbGw+4oCUIEhhcnZleUJvb2s8L3NtYWxsPjwvYmxvY2txdW90ZT5cbiAgICAgICAgPC9kaXY+XG4gICAgICA8L3NlY3Rpb24+XG5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGFydmV5LWxpYnJhcnktdG9vbGJhclwiPlxuICAgICAgICA8c2VjdGlvbiBjbGFzc05hbWU9XCJoYXJ2ZXktY2F0ZWdvcnktZmlsdGVyXCIgYXJpYS1sYWJlbD1cIkzhu41jIHRoZW8gZGFuaCBt4bulYyBzw6FjaFwiPlxuICAgICAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGFydmV5LWdlbnJlLXBpbGxzXCI+XG4gICAgICAgICAgICA8YnV0dG9uIGNsYXNzTmFtZT17Z2VucmVGaWx0ZXIgPT09ICdhbGwnID8gJ2lzLWFjdGl2ZScgOiAnJ30gb25DbGljaz17KCkgPT4geyBzZXRHZW5yZUZpbHRlcignYWxsJyk7IHNldFBhZ2VzKHt9KTsgfX0gdHlwZT1cImJ1dHRvblwiPlThuqV0IGPhuqM8L2J1dHRvbj5cbiAgICAgICAgICAgIHtjYXRlZ29yaWVzLm1hcCgoY2F0ZWdvcnkpID0+IDxidXR0b24gY2xhc3NOYW1lPXtnZW5yZUZpbHRlciA9PT0gY2F0ZWdvcnkua2V5ID8gJ2lzLWFjdGl2ZScgOiAnJ30ga2V5PXtjYXRlZ29yeS5rZXl9IG9uQ2xpY2s9eygpID0+IHsgc2V0R2VucmVGaWx0ZXIoY2F0ZWdvcnkua2V5KTsgc2V0UGFnZXMoe30pOyB9fSB0eXBlPVwiYnV0dG9uXCI+e2NhdGVnb3J5LmxhYmVsfTwvYnV0dG9uPil9XG4gICAgICAgICAgPC9kaXY+XG4gICAgICAgIDwvc2VjdGlvbj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoYXJ2ZXktc2VhcmNoLWFyZWFcIj5cbiAgICAgICAgICA8c2VjdGlvbiBjbGFzc05hbWU9XCJoYXJ2ZXktc2VhcmNoLWNvbnRyb2xzXCIgYXJpYS1sYWJlbD1cIlTDrG0ga2nhur9tIHbDoCBz4bqvcCB44bq/cCBzw6FjaFwiPlxuICAgICAgICAgICAgPGxhYmVsIGNsYXNzTmFtZT1cImhhcnZleS1saWJyYXJ5LXNlYXJjaFwiPjxTZWFyY2ggc2l6ZT17MTZ9IC8+PGlucHV0IGFyaWEtbGFiZWw9XCJUw6xtIHPDoWNoIGhv4bq3YyB0w6FjIGdp4bqjXCIgb25DaGFuZ2U9eyhldmVudCkgPT4geyBzZXRRdWVyeShldmVudC50YXJnZXQudmFsdWUpOyBzZXRQYWdlcyh7fSk7IH19IHBsYWNlaG9sZGVyPVwiVMOsbSB0w6puIHPDoWNoLCB0w6FjIGdp4bqjLi4uXCIgdmFsdWU9e3F1ZXJ5fSAvPjwvbGFiZWw+XG4gICAgICAgICAgICA8bGFiZWwgY2xhc3NOYW1lPVwiaGFydmV5LXNvcnRcIj48c2VsZWN0IGFyaWEtbGFiZWw9XCJT4bqvcCB44bq/cCBzw6FjaFwiIG9uQ2hhbmdlPXsoZXZlbnQpID0+IHNldFNvcnQoZXZlbnQudGFyZ2V0LnZhbHVlIGFzICd0aXRsZScgfCAnbmV3ZXN0Jyl9IHZhbHVlPXtzb3J0fT48b3B0aW9uIHZhbHVlPVwidGl0bGVcIj5Uw6puIHPDoWNoPC9vcHRpb24+PG9wdGlvbiB2YWx1ZT1cIm5ld2VzdFwiPk3hu5tpIHRow6ptPC9vcHRpb24+PC9zZWxlY3Q+PC9sYWJlbD5cbiAgICAgICAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGFydmV5LXZpZXctdG9nZ2xlXCI+PGJ1dHRvbiBhcmlhLWxhYmVsPVwiWGVtIGThuqFuZyBsxrDhu5tpXCIgY2xhc3NOYW1lPXt2aWV3ID09PSAnZ3JpZCcgPyAnaXMtYWN0aXZlJyA6ICcnfSBvbkNsaWNrPXsoKSA9PiBzZXRWaWV3KCdncmlkJyl9IHR5cGU9XCJidXR0b25cIj48R3JpZDJYMiBzaXplPXsxNn0gLz48L2J1dHRvbj48YnV0dG9uIGFyaWEtbGFiZWw9XCJYZW0gZOG6oW5nIGRhbmggc8OhY2hcIiBjbGFzc05hbWU9e3ZpZXcgPT09ICdsaXN0JyA/ICdpcy1hY3RpdmUnIDogJyd9IG9uQ2xpY2s9eygpID0+IHNldFZpZXcoJ2xpc3QnKX0gdHlwZT1cImJ1dHRvblwiPjxMaXN0IHNpemU9ezE2fSAvPjwvYnV0dG9uPjwvZGl2PlxuICAgICAgICAgIDwvc2VjdGlvbj5cbiAgICAgICAgPC9kaXY+XG4gICAgICA8L2Rpdj5cblxuICAgICAgPHAgY2xhc3NOYW1lPVwiaGFydmV5LWxpYnJhcnktY291bnRcIj57dG90YWxDb3VudC50b0xvY2FsZVN0cmluZygndmktVk4nKX0gY3Xhu5FuIHPDoWNoPC9wPlxuICAgICAge2Vycm9yICYmIDxkaXYgY2xhc3NOYW1lPVwic2hlbGYtbWVzc2FnZSBpcy1lcnJvclwiIHJvbGU9XCJhbGVydFwiPntlcnJvcn08L2Rpdj59XG4gICAgICB7bG9hZGluZyA/IDxkaXYgY2xhc3NOYW1lPVwic2hlbGYtbWVzc2FnZVwiIHJvbGU9XCJzdGF0dXNcIj7EkGFuZyB04bqjaSBzw6FjaOKApjwvZGl2PiA6IHNlY3Rpb25zLmxlbmd0aCA/IHNlY3Rpb25zLm1hcCgoc2VjdGlvbikgPT4ge1xuICAgICAgICBjb25zdCB0b3RhbFBhZ2VzID0gTWF0aC5jZWlsKHNlY3Rpb24udG90YWwgLyBQQUdFX1NJWkUpO1xuICAgICAgICBjb25zdCBwYWdlID0gTWF0aC5taW4oc2VjdGlvbi5wYWdlLCBNYXRoLm1heCgxLCB0b3RhbFBhZ2VzKSk7XG4gICAgICAgIHJldHVybiA8c2VjdGlvbiBjbGFzc05hbWU9e2BoYXJ2ZXktc2hlbGYtc2VjdGlvbiAke3ZpZXcgPT09ICdsaXN0JyA/ICdpcy1saXN0JyA6ICcnfWB9IGtleT17c2VjdGlvbi5rZXl9PlxuICAgICAgICAgIDxoZWFkZXI+PGRpdj48Qm9va09wZW4gc2l6ZT17MTh9IC8+PGgyPntzZWN0aW9uLmxhYmVsfTwvaDI+PHNwYW4+e3NlY3Rpb24udG90YWx9IGN14buRbjwvc3Bhbj48L2Rpdj48c3BhbiBjbGFzc05hbWU9XCJoYXJ2ZXktc2hlbGYtcGFnZVwiPnt0b3RhbFBhZ2VzID4gMSA/IGAke3BhZ2V9IC8gJHt0b3RhbFBhZ2VzfWAgOiAnJ308L3NwYW4+PC9oZWFkZXI+XG4gICAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoYXJ2ZXktc2hlbGYtZ3JpZFwiPntzZWN0aW9uLmJvb2tzLm1hcCgoYm9vaykgPT4gPEJvb2szRFxuICAgICAgICAgICAgYXV0aG9yPXtib29rLmF1dGhvcl9uYW1lfVxuICAgICAgICAgICAgY2F0ZWdvcnk9e2Jvb2suZ2VucmU/LnJlcGxhY2UoL18vZywgJyAnKX1cbiAgICAgICAgICAgIGNsYXNzTmFtZT1cImhhcnZleS1ib29rLWNhcmRcIlxuICAgICAgICAgICAgY292ZXJVcmw9e2Jvb2suY292ZXJfdXJsfVxuICAgICAgICAgICAgaHJlZj17YC9ib29rcy8ke2VuY29kZVVSSUNvbXBvbmVudChib29rLl9pZCl9YH1cbiAgICAgICAgICAgIGtleT17Ym9vay5faWR9XG4gICAgICAgICAgICBsYXlvdXQ9e3ZpZXd9XG4gICAgICAgICAgICB0aXRsZT17Ym9vay50aXRsZX1cbiAgICAgICAgICAvPil9PC9kaXY+XG4gICAgICAgICAge3RvdGFsUGFnZXMgPiAxICYmIDxuYXYgY2xhc3NOYW1lPVwiaGFydmV5LXBhZ2luYXRpb25cIiBhcmlhLWxhYmVsPXtgUGjDom4gdHJhbmcgJHtzZWN0aW9uLmxhYmVsfWB9PlxuICAgICAgICAgICAgPGJ1dHRvbiBkaXNhYmxlZD17cGFnZSA8PSAxIHx8IGxvYWRpbmd9IG9uQ2xpY2s9eygpID0+IGNoYW5nZVBhZ2Uoc2VjdGlvbi5rZXksIHBhZ2UgLSAxKX0gdHlwZT1cImJ1dHRvblwiPjxDaGV2cm9uTGVmdCBzaXplPXsxNX0gLz4gVHLGsOG7m2M8L2J1dHRvbj5cbiAgICAgICAgICAgIDxzcGFuIGFyaWEtbGl2ZT1cInBvbGl0ZVwiPlRyYW5nIHtwYWdlfSAvIHt0b3RhbFBhZ2VzfTwvc3Bhbj5cbiAgICAgICAgICAgIDxidXR0b24gZGlzYWJsZWQ9e3BhZ2UgPj0gdG90YWxQYWdlcyB8fCBsb2FkaW5nfSBvbkNsaWNrPXsoKSA9PiBjaGFuZ2VQYWdlKHNlY3Rpb24ua2V5LCBwYWdlICsgMSl9IHR5cGU9XCJidXR0b25cIj5UaeG6v3AgPENoZXZyb25SaWdodCBzaXplPXsxNX0gLz48L2J1dHRvbj5cbiAgICAgICAgICA8L25hdj59XG4gICAgICAgIDwvc2VjdGlvbj47XG4gICAgICB9KSA6IDxkaXYgY2xhc3NOYW1lPVwic2hlbGYtbWVzc2FnZVwiPjxHcmFkdWF0aW9uQ2FwIHNpemU9ezIzfSAvPjxzcGFuPkNoxrBhIGPDsyBzw6FjaCB0cm9uZyB0aOG7gyBsb+G6oWkgbsOgeS48L3NwYW4+PC9kaXY+fVxuICAgIDwvZGl2PlxuICA8L1JlYWRlclNoZWxsPjtcbn1cbiJdLCJmaWxlIjoiRDovRE5UVS9ISzFfTmFtNF8yMDI2L1dlYl9BUEkvTGlicmFyeU1hbmFnZS9hZG1pbi13ZWIvc3JjL3BhZ2VzL1JlYWRlckxpYnJhcnlQYWdlLnRzeCJ9

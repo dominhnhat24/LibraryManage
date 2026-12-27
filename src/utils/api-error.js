@@ -1,18 +1,19 @@
-// Lỗi ứng dụng mang theo mã HTTP và các chi tiết vi phạm để middleware phản hồi thống nhất.
+// [UTIL] Lỗi HTTP có mã trạng thái để các controller chuyển lỗi qua bộ xử lý chung.
+/**
+ * Tệp src/utils/api-error.js: cung cấp tiện ích tái sử dụng. Chú thích hàm nêu đầu vào, kết quả và lời gọi tiếp để theo dõi luồng.
+ */
 class ApiError extends Error {
-    // Nhận mã trạng thái, thông điệp và danh sách vi phạm tùy chọn; tạo Error có thêm metadata.
-    // Không gửi response; lỗi sẽ được chuyển đến error handler của Express.
     constructor(statusCode, message, violations = []) {
+        // Gọi/thực thi super với các đối số để thực hiện thao tác: super(message)
         super(message);
-
+        // Gọi/thực thi biểu thức để thực hiện thao tác: this.name = 'ApiError'
         this.name = 'ApiError';
- 
-        // statusCode tells the global error handler which HTTP status to return.
+        // Gọi/thực thi biểu thức để thực hiện thao tác: this.statusCode = statusCode
         this.statusCode = statusCode;
+        // Gọi/thực thi biểu thức để thực hiện thao tác: this.violations = violations
         this.violations = violations;
-
-        Error.captureStackTrace?.(this, this.constructor);
     }
 }
 
+// export default cung cấp giá trị này để module khác import.
 export default ApiError;
