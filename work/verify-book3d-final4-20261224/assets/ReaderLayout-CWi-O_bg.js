@@ -1,0 +1,1 @@
+import{a as i,j as m}from"./index-OYjb1SLV.js";import{R as c}from"./ReaderShell-D2eMMVD7.js";function f({children:o,searchValue:s,onSearchChange:a,onSearchSubmit:t}){const r=i(),n=e=>{t?t(e):r(e?`/?search=${encodeURIComponent(e)}`:"/")};return m.jsx(c,{searchValue:s,onSearchChange:a,onSearchSubmit:n,children:o})}export{f as R};
